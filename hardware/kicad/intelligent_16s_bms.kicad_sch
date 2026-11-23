@@ -13,17 +13,6 @@
 		(comment 3 "Not a fabrication release")
 	)
 	(lib_symbols)
-	(text "Child sheets are kept in separate KiCad files for easier editing and PCB ownership."
-		(exclude_from_sim no)
-		(at 25 20 0)
-		(effects
-			(font
-				(size 1 1)
-			)
-			(justify left)
-		)
-		(uuid "a62ab3ac-b046-49b4-b92b-19b18ecca573")
-	)
 	(text "INTELLIGENT 16S BMS — HIERARCHICAL SCHEMATIC"
 		(exclude_from_sim no)
 		(at 25 15 0)
@@ -34,10 +23,21 @@
 			)
 			(justify left)
 		)
-		(uuid "cf547983-604c-4f69-9ecb-d6281000b34f")
+		(uuid "1dd91944-d466-454e-a1e8-99f10b7690d8")
+	)
+	(text "Child sheets are kept in separate KiCad files for easier editing and PCB ownership."
+		(exclude_from_sim no)
+		(at 200.26 91.12 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "45ec4fac-d7bc-436d-adcb-55d785d829bf")
 	)
 	(sheet
-		(at 250 200)
+		(at 425.26 271.12)
 		(size 190.5 127)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -52,7 +52,7 @@
 		)
 		(uuid "1ab048b2-e072-4f66-9966-62e228c2d62f")
 		(property "Sheetname" "ACTIVE_BALANCER"
-			(at 250 199.238 0)
+			(at 425.26 270.358 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -63,7 +63,7 @@
 			)
 		)
 		(property "Sheetfile" "active_balancer_16s.kicad_sch"
-			(at 250 327.762 0)
+			(at 425.26 398.882 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -82,7 +82,7 @@
 		)
 	)
 	(sheet
-		(at 250 30.48)
+		(at 425.26 101.6)
 		(size 190.5 127)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -97,7 +97,7 @@
 		)
 		(uuid "4dd50d72-32ee-49c5-b922-9e2a0955a8b1")
 		(property "Sheetname" "CONTROLLER"
-			(at 250 29.718 0)
+			(at 425.26 100.838 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -108,7 +108,7 @@
 			)
 		)
 		(property "Sheetfile" "controller_16s.kicad_sch"
-			(at 250 158.242 0)
+			(at 425.26 229.362 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -127,7 +127,7 @@
 		)
 	)
 	(sheet
-		(at 35.56 194.92)
+		(at 175.26 271.12)
 		(size 190.5 127)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -142,7 +142,7 @@
 		)
 		(uuid "98a8aed2-bd7a-448d-980d-f89ab2300362")
 		(property "Sheetname" "POWER_AUX"
-			(at 35.56 194.158 0)
+			(at 175.26 270.358 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -153,7 +153,7 @@
 			)
 		)
 		(property "Sheetfile" "power_aux_12v.kicad_sch"
-			(at 35.56 322.682 0)
+			(at 175.26 398.882 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -172,7 +172,7 @@
 		)
 	)
 	(sheet
-		(at 35.56 33.02)
+		(at 175.26 101.6)
 		(size 190.5 127)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -187,7 +187,7 @@
 		)
 		(uuid "cf14c7f7-8abc-4411-ae8d-a57cbec1cf13")
 		(property "Sheetname" "AFE_16S"
-			(at 35.56 32.258 0)
+			(at 175.26 100.838 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -198,7 +198,7 @@
 			)
 		)
 		(property "Sheetfile" "afe_16s.kicad_sch"
-			(at 35.56 160.782 0)
+			(at 175.26 229.362 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

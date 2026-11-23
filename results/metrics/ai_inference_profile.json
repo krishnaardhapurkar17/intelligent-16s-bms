@@ -6,50 +6,44 @@
     "logical_cpu_count": 32
   },
   "memory": {
-    "working_set_before_mb": 29.01953125,
-    "working_set_after_mb": 498.96484375,
-    "python_traced_current_mb": 176.90722751617432,
-    "python_traced_peak_mb": 176.95844173431396
+    "working_set_before_mb": 28.890625,
+    "working_set_after_mb": 76.56640625,
+    "python_traced_current_mb": 12.540421485900879,
+    "python_traced_peak_mb": 13.095494270324707
   },
   "portable_model_benchmarks": [
     {
       "name": "NMC/NMC-LCO SOH portable ensemble",
       "repetitions": 1000,
-      "median_ms": 0.8655999999999999,
-      "p95_ms": 1.21702,
-      "max_ms": 2.0837
+      "median_ms": 0.78905,
+      "p95_ms": 1.5328,
+      "max_ms": 5.451
     },
     {
       "name": "NMC/NMC-LCO RUL portable ensemble",
       "repetitions": 1000,
-      "median_ms": 1.6444999999999999,
-      "p95_ms": 2.2374099999999997,
-      "max_ms": 3.719
+      "median_ms": 1.3292,
+      "p95_ms": 1.7903249999999997,
+      "max_ms": 2.5691
     },
     {
       "name": "LFP SOH portable forest",
       "repetitions": 1000,
-      "median_ms": 0.18505,
-      "p95_ms": 0.26781999999999995,
-      "max_ms": 0.7608
+      "median_ms": 0.18035,
+      "p95_ms": 0.3698899999999998,
+      "max_ms": 0.7413
     },
     {
       "name": "LFP RUL portable forest",
       "repetitions": 1000,
-      "median_ms": 0.389,
-      "p95_ms": 0.5870099999999999,
-      "max_ms": 0.8824
+      "median_ms": 1.25345,
+      "p95_ms": 1.56795,
+      "max_ms": 2.1705
     }
   ],
   "soc_cnn_lstm": {
-    "available": true,
-    "benchmark": {
-      "name": "NMC SOC CNN-LSTM",
-      "repetitions": 100,
-      "median_ms": 57.776250000000005,
-      "p95_ms": 67.161335,
-      "max_ms": 78.8884
-    }
+    "available": false,
+    "reason": "TensorFlow not installed"
   },
   "limitations": [
     "Desktop results do not estimate Raspberry Pi performance.",

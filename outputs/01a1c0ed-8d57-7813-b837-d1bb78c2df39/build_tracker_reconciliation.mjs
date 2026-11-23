@@ -19,21 +19,21 @@ const deferred = (evidence, next) => ({ status: 'Deferred from current scope', e
 
 const decisions = {
   'GOV-001': partial('Intelligent_BMS_Word_Documents/01_Project_Charter.docx; docs/source-document-audit.md', 'Project owner sign-off is still needed; content review alone is not approval.'),
-  'GOV-002': partial('Intelligent_BMS_Word_Documents/02_System_Requirements_Specification.docx; docs/requirements-traceability-matrix.md', 'Approve the requirement baseline and resolve TBD operating-envelope criteria.'),
+  'GOV-002': partial('Intelligent_BMS_Word_Documents/02_System_Requirements_Specification.docx; docs/requirements-traceability-matrix.md', 'Owner sign-off is not claimed. Physical operating limits remain deferred; no additional requirements work is active in this scope.'),
   'GOV-003': verified('docs/requirements-traceability-matrix.md; tests/regression/validate_traceability.py; results/regression/traceability_validation.json'),
-  'GOV-004': verified('docs/decision-log.md (ADR-001 through ADR-009)'),
+  'GOV-004': verified('docs/decision-log.md (ADR-001 through ADR-012)'),
   'GOV-005': partial('docs/assumptions-register.md; docs/source-document-audit.md', 'Convert the reviewed risks into a controlled, scored risk register after the project owner approves a scoring method.'),
   'GOV-006': verified('Git repository initialized; main tracks origin/main; README.md', 'Keep future project changes committed and pushed; preserve the dataset exclusion.'),
-  'REQ-001': partial('docs/decision-log.md (ADR-001); docs/assumptions-register.md', 'Confirm the target commercial cell and validate parameter applicability; current ECM choice remains provisional.'),
-  'REQ-002': open('SRS operating-envelope values remain TBD.', 'Set justified voltage, current, temperature, SOC and load limits for the target cell/pack.'),
+  'REQ-001': verified('models/battery-parameters/eve_lf100la_vA.json; docs/decision-log.md (ADR-010)', 'The cell is identified only as a simulation reference; it is not a confirmed hardware target.'),
+  'REQ-002': deferred('docs/requirements-traceability-matrix.md; docs/decision-log.md (ADR-010/011)', 'No controlled cell-lot, charger/load profile, or fault-current data were supplied. A physical pack operating envelope is outside current scope, not complete or active work.'),
   'REQ-003': verified('docs/requirements-traceability-matrix.md; SIM-001 to SIM-020 coverage'),
-  'REQ-004': open('The SRS and V&V plan retain TBD numerical acceptance targets.', 'Approve acceptance criteria only after the operating envelope and baseline are justified.'),
-  'REQ-005': partial('Intelligent_BMS_Word_Documents/04_Verification_and_Validation_Plan.docx; tests/regression/run_regression.py', 'Approve the plan and add requirement-specific numerical thresholds where the project baseline supports them.'),
+  'REQ-004': deferred('docs/requirements-traceability-matrix.md; docs/decision-log.md (ADR-010/012)', 'Software reproducibility criteria are defined, but diagnostic/AI performance thresholds require independent reference truth and are outside current scope; not complete or active work.'),
+  'REQ-005': partial('Intelligent_BMS_Word_Documents/04_Verification_and_Validation_Plan.docx; tests/regression/run_regression.py', 'Review/approve the model-only verification plan; physical and numerical performance acceptance remain deferred.'),
   'ARC-001': partial('Intelligent_BMS_Word_Documents/03_System_Architecture_and_Design.docx; docs/software-interface-boundaries.md', 'Architecture is documented; a formal freeze/sign-off is pending.'),
   'ARC-002': verified('docs/software-interface-boundaries.md; software/interfaces/message_schema.py; tests/unit/test_project_interfaces_and_lifecycle.py'),
   'ARC-003': partial('docs/decision-log.md (ADR-003); results/metrics/lfp_16s_active_passive_balancing.json', 'Software trade study is complete; select a component-level topology only in the later PCB design phase.'),
   'ARC-004': verified('docs/software-interface-boundaries.md; software/diagnostics/lfp_16s_supervisory_controller.py; tests/unit/test_lfp_16s_bdu_independence.py'),
-  'ARC-005': open('software/interfaces/message_schema.py defines transport-independent messages but no CAN identifier/bit timing map.', 'Define the CAN signal/identifier map during the later hardware integration phase.'),
+  'ARC-005': deferred('software/interfaces/message_schema.py; hardware/requirements-status.md', 'A CAN identifier/timing map belongs to later hardware integration and is outside this revision; not active work.'),
   'BAT-001': verified('environment/requirements-core.txt; docs/clean-environment-verification.md'),
   'BAT-002': verified('environment/requirements-core.txt; models/pack-model/single_cell_discharge.py; results/regression/regression_report.json'),
   'BAT-003': partial('docs/decision-log.md (ADR-001); results/metrics/lf100la_identified_parameters.json', 'Reference chemistry and ECM settings are documented; validate the target cell parameter set.'),
@@ -61,22 +61,22 @@ const decisions = {
   'BAL-005': verified('results/metrics/lfp_16s_active_passive_balancing.json'),
   'AI-001': verified('models/ai/README.md; models/ai/'),
   'AI-002': verified('docs/source-document-audit.md; models/ai/README.md; tools/prepare_lfp_dataset.py'),
-  'AI-003': partial('models/ai/soc_evaluation_results.csv; tests/unit/test_ai_model_integration.py; docs/decision-log.md (ADR-004)', 'Supplied SOC CNN-LSTM passes held-out NMC validation; no LFP SOC AI is enabled because current datasets lack suitable multi-cell temperature-aware reference coverage.'),
-  'AI-004': partial('results/metrics/lfp_ai_validation.json; results/metrics/lfp_ai_protocol_group_validation.json', 'SOH research model evaluated on current holdouts; review worst-case error against approved acceptance limits.'),
-  'AI-005': partial('results/metrics/lfp_rul_group_cross_validation.json; results/metrics/lfp_rul_external_pack_validation.json; results/metrics/lfp_rul_baseline_comparison.json; docs/decision-log.md (ADR-005)', 'Reduced model improves MAE. The separate external dataset covers one pack and uses dataset-endpoint labels; obtain independent measured end-of-life data across multiple packs and approve an error criterion.'),
+  'AI-003': verified('models/ai/soc_evaluation_results.csv; tests/unit/test_ai_model_integration.py; docs/decision-log.md (ADR-004, ADR-012)', 'Current SOC evaluation is documented; the supplied model remains NMC-only and LFP SOC AI is disabled. No additional SOC-AI work is in current scope.'),
+  'AI-004': verified('results/metrics/lfp_ai_validation.json; results/metrics/lfp_ai_protocol_group_validation.json; models/ai/README.md', 'Current SOH research evaluation is documented. Independent validation and production accuracy thresholds are outside current scope; retain RESEARCH_ONLY status.'),
+  'AI-005': verified('results/metrics/lfp_rul_group_cross_validation.json; results/metrics/lfp_rul_external_pack_validation.json; results/metrics/lfp_rul_baseline_comparison.json; docs/decision-log.md (ADR-005, ADR-012)', 'Current RUL research evaluation is documented. One-pack endpoint-label stress data do not establish end-of-life generalization; independent multi-pack validation is outside scope.'),
   'AI-006': verified('software/estimation/ai_battery_estimators.py; tests/unit/test_ai_model_integration.py'),
   'AI-007': partial('results/metrics/ai_inference_profile.json', 'Desktop profiling includes SOC CNN-LSTM; embedded/Raspberry Pi performance is unmeasured.'),
-  'AI-008': open('Diagnostic CSV/JSON reports exist; no user-facing dashboard implementation was found.', 'Build a dashboard only if it is part of the intended software deliverable.'),
+  'AI-008': deferred('models/ai/README.md; docs/decision-log.md (ADR-012)', 'A user-facing dashboard is not part of the current software-model portfolio deliverable; no dashboard work is planned.'),
   'VER-001': verified('docs/requirements-traceability-matrix.md; results/regression/traceability_validation.json'),
   'VER-002': verified('results/regression/regression_summary.txt (latest full run passed)'),
-  'VER-003': open('Numerical acceptance criteria are still TBD in the baseline documents.', 'Set an approved operating envelope and acceptance thresholds before declaring accuracy acceptance.'),
+  'VER-003': deferred('docs/requirements-traceability-matrix.md; results/regression/regression_summary.txt; results/regression/traceability_validation.json', 'Software reproducibility checks pass, but final algorithm-performance and hardware-safety acceptance are outside current scope; no performance acceptance is claimed.'),
   'VER-004': verified('docs/assumptions-register.md; docs/software-interface-boundaries.md; models/ai/README.md'),
-  'VER-005': open('No signed engineering design review record was identified.', 'Record a project-owner design review after open requirements and acceptance criteria are resolved.'),
+  'VER-005': deferred('docs/decision-log.md (ADR-010/011); hardware/requirements-status.md', 'An independent design review requires an authorized reviewer and a future hardware scope; no review or approval is claimed or active.'),
   'PUB-001': verified('README.md'),
   'PUB-002': partial('.gitignore; source provenance and licensing review is not complete.', 'Review licenses for all supplied model/data assets and prepare a clean distributable repository.'),
   'PUB-003': partial('results/figures/; docs/plot-review-record.md', 'Plots are generated and selected plots reviewed; package a curated demo set if publication is planned.'),
   'PUB-004': open('GitHub repository and origin/main are present; no tagged GitHub Release exists, and current working changes are not committed.', 'Create a versioned release only after project review, dataset/license checks, and owner approval.'),
-  'PUB-005': open('No social post was made.', 'Draft and publish only if requested by the project owner.'),
+  'PUB-005': deferred('README.md', 'A social post is optional and is not required for this portfolio revision; no publication is planned.'),
   'AUTO-001': verified('docs/software-interface-boundaries.md; docs/assumptions-register.md'),
   'AUTO-002': verified('docs/software-interface-boundaries.md; software/pmu/lfp_16s_state_of_power.py; software/protection/lfp_16s_state_of_safety.py'),
   'AUTO-003': verified('software/protection/lfp_16s_protection_bdu.py; tests/unit/test_lfp_16s_protection_bdu_unit.py'),
@@ -86,16 +86,16 @@ const decisions = {
 };
 
 const hardwareDecisions = {
-  'ELE-001': partial('hardware/requirements-status.md; hardware/kicad/afe_16s.kicad_sch', 'Confirm connector pin numbering, mating harness, cell-tap protection and insulation against controlled pack drawings.'),
-  'ELE-002': partial('hardware/requirements-status.md; hardware/kicad/afe_16s.kicad_sch', 'Review the complete BQ76952 supply and cell-input circuit against TI’s controlled reference and final configuration.'),
-  'ELE-003': partial('hardware/requirements-status.md; hardware/circuit-definition.md', 'Select the external shunt from the actual current/fault envelope; verify thermal limits, polarity, calibration and protection settings.'),
-  'ELE-004': partial('hardware/requirements-status.md; hardware/circuit-definition.md', 'Select the NTC curve and verify placement, insulation, conversion and open/short diagnostics against the target cell.'),
-  'ELE-005': partial('hardware/design-basis.md; hardware/requirements-status.md; hardware/kicad/controller_16s.kicad_sch', 'This architecture uses external contactors, not a BQ high-side MOSFET disconnect path. Verify BQ protection alert/latch behavior and the external coil drivers; configure ALERT active-low. Contactors and power-stage ratings remain unselected.'),
-  'ELE-006': partial('hardware/requirements-status.md; hardware/kicad/controller_16s.kicad_sch; docs/decision-log.md (ADR-007)', 'Current schematic uses ESP32-S3 TWAI with isolated CAN, not an MCP2515. Review the intended interface, isolation/layout and orderable variants; grounded USB service is prohibited while the pack is connected.'),
-  'ELE-007': partial('hardware/kicad/integrated_erc.txt; hardware/requirements-status.md', 'ERC reports 0 errors/warnings with --severity-all; four check classes remain excluded. Review/justify exclusions before any hardware release.'),
+  'ELE-001': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-011)', 'Connector/harness/fusing review is outside the current software portfolio; the schematic is not for battery connection.'),
+  'ELE-002': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-011)', 'Cell-specific BQ76952 configuration review is outside current scope; no hardware protection settings are approved.'),
+  'ELE-003': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-011)', 'No external shunt or current/fault rating is selected; component sizing is not active work in this revision.'),
+  'ELE-004': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-011)', 'Sensor selection, placement and cell-specific thresholds are outside current scope.'),
+  'ELE-005': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-011)', 'Control logic is a schematic study only; no external contactor, fuse, coil, or precharge stage is selected.'),
+  'ELE-006': deferred('hardware/requirements-status.md; docs/decision-log.md (ADR-007, ADR-011)', 'The schematic shows ESP32-S3 TWAI and isolated CAN; hardware integration/release review is outside scope. Grounded USB remains prohibited while pack-connected.'),
+  'ELE-007': verified('hardware/kicad/integrated_erc.txt; hardware/requirements-status.md', 'ERC evidence is complete for the draft only; four check classes are excluded. No hardware safety or release approval is implied.'),
   'ELE-008': deferred('hardware/requirements-status.md; hardware/kicad/intelligent_16s_bms.kicad_pcb', 'PCB footprints, stackup and placement/clearance constraints are deferred. The active-balancer transformer has no footprint and is not in the build baseline.'),
   'ELE-009': deferred('hardware/requirements-status.md; hardware/kicad/intelligent_16s_bms.kicad_pcb', 'PCB routing and DRC are outside this revision; no routed copper or DRC result is claimed.'),
-  'ELE-010': partial('hardware/schematic-pdf/intelligent_16s_bms_system.pdf; hardware/kicad/integrated_erc.txt; hardware/bom/README.md', 'Schematic PDF/ERC are current; BOM remains non-procurement draft. Exact-part approval, PCB/manufacturing outputs and independent release review remain open.'),
+  'ELE-010': deferred('hardware/schematic-pdf/intelligent_16s_bms_system.pdf; hardware/bom/README.md; docs/decision-log.md (ADR-011)', 'Current PDF/BOM are schematic-study artifacts, not a hardware release package. Exact-part sourcing and manufacturing release are outside current scope.'),
 };
 const getDecision = row => {
   const id = row['Task ID'];
@@ -117,7 +117,7 @@ const rows = audited.map(a => {
 summary.getRange('A1:H1').merge();
 summary.getRange('A1').values = [['Intelligent BMS — Evidence-Based Tracker Reconciliation']];
 summary.getRange('A2:H2').merge();
-summary.getRange('A2').values = [['Assessment date: 13 Nov 2026 | Original tracker statuses are retained in column N of the updated source workbooks.']];
+summary.getRange('A2').values = [['Assessment date: 21 Nov 2026 | Physical operating limits, hardware selection, final performance acceptance, and independent AI validation are deferred; current evidence is limited to the documented portfolio scope.']];
 summary.getRange('A4:B4').values = [['Assessment outcome', 'Task count']];
 const categories = ['Evidence verified', 'Implemented with open evidence', 'Open plan item', 'Deferred from current scope'];
 summary.getRange(`A5:A${4 + categories.length}`).values = categories.map(x => [x]);

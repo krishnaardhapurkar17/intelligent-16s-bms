@@ -6,7 +6,23 @@ and work that remains unverified. The project is simulation-first with a draft
 control-board schematic; it is not a fabricated, safety-certified, or
 vehicle-qualified BMS.
 
-Status reviewed: 13 November 2026.
+Status reviewed: 21 November 2026.
+
+## Final portfolio scope disposition
+
+The current release is a software-model portfolio with an unvalidated
+schematic study. Current-scope acceptance is reproducible software tests,
+expected evidence artifacts, traceability, and transparent limitations—not
+cell/vehicle-specific performance or hardware safety. The LF100LA values and
+50 A scenarios are simulation references only. No controlled cell-lot or
+vehicle operating envelope is claimed.
+
+| Area | Current disposition | Tracker treatment |
+|---|---|---|
+| Requirements and model limits | Simulation-only reference values are defined; no physical operating envelope or accuracy thresholds are claimed. | Evidence verified for the bounded software scope; physical requirements are deferred. |
+| Component selection and hardware release | No external contactors, fuse, shunt, cables, or precharge parts selected; no procurement or battery connection. | Deferred from current scope. |
+| Safety boundary | Grounded USB prohibited while pack-connected; active balancer no-populate; physical IMD/HVIL not implemented. | Design restrictions are recorded; physical implementation is out of scope, not active pending work. |
+| SOC/SOH/RUL AI evaluation | Existing evaluations and limits are documented; outputs remain warning-quality `RESEARCH_ONLY`. | Current evaluation tasks are evidence-verified; independent multi-pack validation/production acceptance are deferred. |
 
 ## 1. System architecture and schematic
 
@@ -43,9 +59,9 @@ Status reviewed: 13 November 2026.
 | Software protection fault injection | `tests/unit/test_lfp_16s_protection_bdu_unit.py`; full unit suite | Software tests cover voltage, temperature, overcurrent, invalid inputs, precharge transition, timeout, and fail-open outputs. An input already crossing a configured threshold is not a sensor-to-contactor hardware response-time measurement. |
 | Analytical precharge waveform | `tools/run_precharge_assumption_sim.py`; `results/metrics/precharge_assumption_simulation.json`; `docs/figures/precharge_assumption_waveforms.png` | Ideal source + R + C model using the documented 58.4 V / 100 ohm / 2 mF / 3 V / 1 s example. It reaches the delta threshold at about 0.594 s; a blocked path times out with the main-contactor command off. This is not KiCad SPICE or a component model. |
 | SOC initialization experiment | `results/metrics/soc_drive_cycle_initialization.json`; `docs/figures/soc_drive_cycle_initialization.png` | Reproducible software-model result. The synthetic profile, ideal sensing, and limitations are stated in the report. It is not a standardized drive-cycle or independent cell-validation result. |
-| NTC-curve simulation, AFE open-wire behavior, fuse/contactor trip curves, short-circuit waveform, hardware timing | None | Not implemented or verified. A selected sensor, AFE model, fuse, contactors, load, and validated acceptance criteria are prerequisites. |
+| NTC-curve simulation, AFE open-wire behavior, fuse/contactor trip curves, short-circuit waveform, hardware timing | None | Not implemented; deferred from current portfolio scope. A selected sensor, AFE model, fuse, contactors, load, and validated acceptance criteria would be prerequisites for a separate hardware project. |
 | KiCad SPICE simulation | None | KiCad is installed, but no schematic simulation has been run. This work revision intentionally leaves simulation untouched; ERC's ignored SPICE-model check is not a simulation result. Do not present the analytical Python precharge model as a KiCad run. |
-| Requirements traceability and project tracking | `docs/requirements-traceability-matrix.md`; `outputs/01a1c0ed-8d57-7813-b837-d1bb78c2df39/project_tracker_reconciliation.xlsx` | Requirements and software scenarios are mapped; the 75-task reconciliation is updated to the 13 November scope and evidence state. Physical evidence remains explicitly open. Source tracker workbooks remain preserved snapshots. |
+| Requirements traceability and project tracking | `docs/requirements-traceability-matrix.md`; `outputs/01a1c0ed-8d57-7813-b837-d1bb78c2df39/project_tracker_reconciliation.xlsx` | Requirements and software scenarios are mapped; the 75-task reconciliation is updated to the 21 November scope. Hardware-only, independent-data, and physical-validation items are explicitly Deferred, not active work or complete. The source trackers retain original statuses in column N and current assessment/evidence fields in columns O-Q. |
 
 ## Reproduction commands
 
@@ -60,4 +76,6 @@ From the project root, run:
 
 Every reported result must retain its model boundary. Simulation evidence is
 not a substitute for calibrated cell data, independent electrical review, or
-physical validation.
+physical validation. Independent multi-pack AI validation and hardware
+requirements are not pending within the current portfolio scope; reopening
+them requires a separate project scope and supporting controlled inputs.

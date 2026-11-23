@@ -1,8 +1,9 @@
 # Hardware Circuit Definition — Draft for KiCad Capture
 
-Revision 0.3 — scope-bounded engineering draft, not a fabrication release
+Revision 0.4 — simulation-reference documentation only; not a fabrication
+release
 
-This file turns the project's 16S EVE LF100LA cell-model assumption and
+This file describes the project's 16S EVE LF100LA simulation reference and
 software BDU sequence into an electrical design basis. The integrated KiCad
 schematic captures the AFE, protected input, dual low-voltage rails, reinforced
 isolated CAN, USB and ADC protection, BDU permit/coil drivers, watchdog fault
@@ -10,41 +11,25 @@ latch and an active-balancing study. This is a documentation/schematic
 portfolio artifact only: PCB layout, KiCad SPICE simulation, hardware hookup,
 fabrication and physical validation are outside the current scope.
 
-## Pack and operating targets
+## Simulation reference inputs (not hardware operating targets)
 
-| Item | Draft value | Basis |
+| Item | Model/reference value | Boundary |
 |---|---:|---|
-| Cell arrangement | 16S1P LFP | Project cell model |
-| Cell | EVE LF100LA Version A, 100 Ah, 3.2 V nominal | `models/battery-parameters/eve_lf100la_vA.json` |
-| Pack nominal voltage | 51.2 V | 16 × 3.2 V |
-| Cell-spec endpoints | 40.0–58.4 V | 16 × 2.50–3.65 V; absolute operating boundaries, not normal trip settings |
-| BMS operating target | 50 A continuous, 100 A up to 30 s | Initial project envelope; lower than cell max and aligned with software scenario |
-| Charge operating target | 50 A continuous | Initial limit; confirm against charger and thermal design |
-| Auxiliary supply | 12 V nominal | Fused, TVS-clamped and reverse-polarity-protected input is captured; validate against the actual vehicle transient/load profile |
-| Cell monitor | TI BQ76952 | Supports 3S–16S, autonomous monitor/protection and passive balance |
-| Local controller | ESP32-S3-WROOM-1 | Local state machine; AI host and Linux are supervisory only |
-| CAN | 500 kbit/s classic CAN, isolated | One physical-layer port; CAN-FD not required by current interface |
+| Cell arrangement | 16S reference pack | Project model only |
+| Cell | EVE LF100LA Version A reference, 100 Ah, 3.2 V nominal | `models/battery-parameters/eve_lf100la_vA.json`; third-party-hosted specification copy, not a controlled cell/lot document |
+| Pack nominal voltage | 51.2 V | Arithmetic model reference: 16 × 3.2 V |
+| Cell voltage endpoints | 40.0–58.4 V derived | Arithmetic model reference: 16 × 2.50–3.65 V; not commissioned operating or protection limits |
+| Current | No hardware rating defined; selected software cases use 50 A | Scenario input only; no approved continuous, charge, pulse, or fault-current envelope |
+| Auxiliary supply | 12 V nominal schematic candidate | Not qualified to a vehicle transient/load profile |
+| Cell monitor | TI BQ76952 candidate | Schematic-level candidate; hardware configuration and protections are not released |
+| Local controller | ESP32-S3-WROOM-1 candidate | Schematic-level candidate; no production firmware or hardware validation |
+| CAN | 500 kbit/s isolated-CAN schematic candidate | Not vehicle integrated or physically validated |
 
-### Provisional external power-stage examples
+### Analytical precharge example (software model only)
 
-These are calculation examples to complete the draft, not selected parts or
-validated limits:
-
-- **Precharge:** assume a 58.4-V maximum pack and 2.0-mF DC link. A 100-Ω
-  resistor gives 0.584 A initial current and a 0.20-s time constant. Ideal
-  95% charge takes about 0.60 s; energy per charge is
-  `0.5 × C × V² = 3.41 J`, with 34.1 W initial resistor power. A resistor
-  pulse-energy rating of at least 7 J is a provisional 2× margin target. Use a
-  3-V bus-delta close threshold and 1-s timeout only as firmware starting
-  values. Recalculate from the actual capacitance, leakage, wiring, repeated
-  cycling, resistor derating and contactor timing.
-- **Pack fuse:** a 100-A, ≥100-VDC fuse is a placeholder for the 50-A
-  continuous / 100-A 30-s envelope only. Its DC interrupt rating must exceed
-  measured prospective pack fault current at maximum voltage, and its time
-  curve must coordinate with the selected contactors and wiring.
-- **Main shunt:** at 100 µΩ, `I²R` is 0.25 W at 50 A and 1 W at 100 A. These
-  numbers do not include ambient, mounting, pulse repetition, tolerance or
-  fault current.
+The analytical precharge example uses an ideal 58.4-V source, 100 Ω and 2 mF.
+It is a software calculation case only and does not select a resistor,
+contactor, fuse, shunt, current threshold, or precharge timing for hardware.
 
 The idealized software-level precharge calculation is reproducible with
 `tools/run_precharge_assumption_sim.py`; its CSV, JSON metrics and waveform are
@@ -53,10 +38,8 @@ KiCad schematic, a vendor component model, a loaded DC link, contactor motion,
 or physical behavior.
 
 The LF100LA Version A data currently cited by the repository is a third-party
-hosted copy of an EVE specification. Obtain and archive the controlled cell
-revision used for any production release. A current EVE product page reports a
-different 102-Ah LF100LA variant; do not silently mix that variant's values
-with the project's 100-Ah Version A model.
+hosted copy of an EVE specification. It remains a simulation reference only;
+no controlled target-cell revision or lot is selected for hardware.
 
 ## Functional circuit blocks
 
@@ -84,10 +67,9 @@ with the project's 100-Ah Version A model.
 
 ### Current and temperature
 
-- Use an external four-terminal 100 µΩ shunt, nominal 5 W or higher, in the
-  pack-negative path. At the draft envelope it produces 5 mV/0.25 W at 50 A
-  and 10 mV/1 W at 100 A; verify continuous thermal conditions, overload
-  pulse, tolerance and temperature coefficient when selecting the part.
+- The schematic shows a shunt-sense interface only. No shunt resistance,
+  package, power rating, calibration range, or protection threshold is
+  selected for hardware.
 - Connect only the shunt Kelvin pair to the PCB. Use the TI-recommended
   symmetric 100 Ω series resistors and 100 nF differential capacitor at
   SRP/SRN, with short matched routing on the same side of the BQ76952.
@@ -145,7 +127,7 @@ with the project's 100-Ah Version A model.
   limits or a guaranteed hardware rating. The transformer candidate is not
   automotive-approved. No PCB or physical validation has been performed.
 
-### Contactor and precharge control
+### Draft contactor and precharge-control interfaces (no external stage selection)
 
 - Keep the main positive/negative contactors, precharge contactor, precharge
   resistor, pack fuse, shunt and all traction current off this PCB.
@@ -155,11 +137,9 @@ with the project's 100-Ah Version A model.
   controller command and an independent BQ76952 protection-permit path.
   A protection alert or loss of board power must de-energize outputs. No
   software override may defeat the hardwired fault inhibit.
-- Use three protected automotive high-side drivers on the 12-V coil supply,
-  initially targeting coils below 1.5 A steady-state. A TI TPS1H200A-Q1 per
-  output is the candidate; verify coil inrush/hold current, thermal dissipation,
-  inductive clamp behavior and supply transients against the chosen contactors.
-  Provide separate output pins, test points and driver fault feedback.
+- The schematic shows three protected driver channels on a nominal 12-V
+  candidate supply. The TPS1H200A-Q1 and 1.5-A steady coil example are not
+  selected or approved; no external coil or contactor is specified.
 - Gate each MCU output through an external hardware AND function with a
   BQ76952-derived `BMS_PERMIT` (permit asserted only while monitor power is
   valid and no configured protection fault is active). Pull all enables low;
@@ -167,10 +147,8 @@ with the project's 100-Ah Version A model.
 - The software-defined order remains OFF → PRECHARGE → MAIN CONTACTORS → RUN.
   The three outputs are mutually exclusive where required; main closure is
   permitted only after measured bus delta is below its configured threshold.
-- The external contactors must be rated for at least 60 V DC and the draft
-  operating current, with DC breaking capability based on pack prospective
-  fault current. Fuse interrupt rating and contactor coordination remain an
-  explicit release gate.
+- No external contactor, fuse, shunt, cable, or load rating is selected. The
+  schematic is not an external power-stage design.
 - As a schematic-level precharge example, assume 2.0 mF DC link at 58.4 V:
   use 100 Ω for 0.584 A initial current, 0.20 s time constant and 3.41 J
   charge energy. Ideal 95% charge is about 0.60 s. A 3-V delta threshold and
@@ -224,38 +202,38 @@ Avoid using ESP32-S3 strapping pins for safety-critical output control. Final
 pin allocation must be cross-checked against the exact module revision,
 boot behavior and firmware before schematic freeze.
 
-## Captured component schedule (verify orderable suffixes and packages)
+## Components represented in the schematic study (not a procurement schedule)
 
-| Ref | Candidate | Use | Selection caveat |
+The table records schematic symbols or example candidates only. It does not
+select, rate, qualify, or authorize procurement of these parts.
+
+| Ref | Schematic candidate | Intended block | Boundary |
 |---|---|---|---|
-| U1 | TI BQ76952PFB | 16S monitor/protector | Captured; verify against TI Figure 16-2/16-3 and set LFP thresholds after cell review |
-| U2 | ESP32-S3-WROOM-1-N16R8 | Local MCU | Captured; confirm module variant, supply, RF keepout, lifecycle and firmware pin map |
-| U3 | TI ISO1042DWRQ1 | Reinforced automotive isolated CAN physical layer | Captured; verify exact variant, bus topology, isolation and PCB barrier/layout |
-| U4–U6 | PC817 feedback optocouplers | External contactor auxiliary-contact feedback | Captured; verify CTR, isolation rating, input resistor, contact polarity and temperature |
-| U7–U9 | TI TPS1H200A-Q1 | Protected automotive coil switches | 4–40 V supply range; each is a 2-A-class device; verify real coil inrush/hold current and heat |
-| U12–U14 | TI SN74LVC1G08-Q1 | Per-coil MCU request AND BMS permit gates | Confirm input thresholds and fault-default levels for `BMS_PERMIT` and MCU requests |
-| U20/U21 | TI LM5164-Q1 | 12-V to 3.3-V and 5-V regulators | Captured; verify inductor, control values, transient input and load/thermal margins |
-| U22/Q1/F1/D2 | TI LM74700-Q1, Nexperia BUK9Y22-100E, input fuse, Littelfuse SM8S33A | Auxiliary reverse polarity and transient protection | Captured candidate values; verify surge, pulse and thermal ratings |
-| U17 | TI UCC33421-Q1 | Reinforced isolated 5-V CAN bias converter | 300-mA / 1.5-W datasheet output capability; 100-mA / 0.5-W provisional isolated-load budget; verify actual load and derating |
-| D4 | TI ESD2CAN24DCKRQ1 | CANH/CANL transient protection | Captured; place by CAN connector and verify ground/shield return layout |
-| U18/D5 | TI TPD4E02B04Q1 / TPD1E10B06DYARQ1 | USB D+/D− and VBUS ESD protection | Captured; verify pinout and place by service connector |
-| D6/D7 | Nexperia BAT54H-Q | Load-voltage ADC rail clamps | Captured; verify leakage, transient current and MCU ADC absolute maximum |
-| R22/R26 | 10 kΩ / 10 MΩ | BQ76952 PACK input / BREG leakage path | Captured per TI application guidance; verify REGIN/REG0 configuration and final BQ reference design |
-| J1/J2 | Molex Micro-Fit 3.0, 18-circuit / 4-circuit | Cell taps and shunt Kelvin harnesses | Captured footprints; verify matching harness contacts, wire and insertion sequence |
-| U30–U32 | LTC3300ILXE-2#WPBF candidate | 16S active-balancer controllers | 6/6/4-cell groups; verify qualification, exact 16S reference design and fault response |
-| U33–U35 | TI ISO7762F-Q1 candidates | Isolated SPI/permit interfaces for balancers | Verify exact orderable/package and isolation-domain layout |
-| T30–T45 | Wurth 750312504 candidate | 1:1 cell-to-stack transformer channels | Correct pad numbers captured; no footprint assigned; datasheet excludes transportation use absent approval |
-| Q30–Q61 / R301–R332 | BUK9Y22-100E / 25-mΩ candidates | Active-balancer switching and peak-current sensing | Verify gate-drive RDS(on), SOA, package pin map, pulse/thermal rating and actual part qualification |
-| J30 | Molex Mini-Fit Jr 20-position candidate | Separate active-balance tap harness | Verify mating parts, tap wire ampacity/fusing and connector thermal derating |
-| RSH1 | 100 µΩ, four-terminal, ≥5 W shunt | Current measurement, external | Confirm pulse/thermal derating and calibration plan |
-| TH1–TH3 | 10-kΩ NTC, candidate Semitec 103-AT | Cell-stack temperature | Confirm actual curve and attachment/insulation method |
-| TH4 | 10-kΩ NTC or board sensor | PCB temperature | Select part and place away from local heat sources |
-| QD1–QD3 | Protected low-side drivers or rated MOSFET stages | External 12-V coil control | Pick only after coil current/inrush and suppression data are known |
-| K1–K3 | External 12-V DC contactors | Main positive, main negative, precharge | Select exact DC load-break/fault ratings from application and fault study |
-| F1 | External pack fuse | Short-circuit protection | Must interrupt prospective fault current at pack maximum voltage |
-| RPRE | External precharge resistor | DC-link charging | Calculate from DC-link capacitance, initial delta, permitted time and pulse energy |
+| U1 | TI BQ76952PFB | 16S monitor/protector | Draft symbol/connection only; no final register configuration or protection settings |
+| U2 | ESP32-S3-WROOM-1-N16R8 | Local MCU | Draft symbol only; module, RF/layout and firmware behavior are not validated |
+| U3 | TI ISO1042DWRQ1 | Isolated CAN | Draft interface only; no vehicle integration or PCB barrier validation |
+| U4–U6 | PC817 optocouplers | Feedback interface | Candidate symbols only; no isolation or electrical rating claim |
+| U7–U9 | TI TPS1H200A-Q1 | Driver interface | Candidate symbols only; coil requirements are unknown |
+| U12–U14 | TI SN74LVC1G08-Q1 | Permit logic | Draft logic only; no safety integrity claim |
+| U20/U21 | TI LM5164-Q1 | Low-voltage rails | Candidate symbols only; no vehicle-transient or thermal validation |
+| U22/Q1/F1/D2 | Example auxiliary-input parts | Input protection | Draft topology only; no fuse, surge, or thermal coordination |
+| U17 | TI UCC33421-Q1 | Isolated CAN supply | Candidate only; no measured isolated load or layout validation |
+| D4 | TI ESD2CAN24DCKRQ1 | CAN protection | Candidate only; no layout or surge validation |
+| U18/D5 | USB/VBUS protection candidates | Service interface | ESD protection is not galvanic isolation; pack-connected grounded USB prohibited |
+| D6/D7 | Nexperia BAT54H-Q | ADC clamps | Candidate symbols only; no transient validation |
+| R22/R26 | Example BQ76952 network values | AFE supply pins | Draft values only; no final AFE configuration approval |
+| J1/J2 | Molex connector candidates | Cell taps and shunt sense | No mating harness, pinout, or wire selection |
+| U30–U32 | LTC3300-2 candidates | Active-balancer study | No-populate and no-procurement; see ADR-008 |
+| U33–U35 | TI ISO7762F-Q1 candidates | Active-balancer isolation | Study only; not part of build baseline |
+| T30–T45 | Wurth 750312504 candidate | Balancer transformers | No footprint, no-populate; transportation use not approved |
+| Q30–Q61 / R301–R332 | Switch/sense candidates | Active-balancer study | No-populate; no power-stage or thermal validation |
+| J30 | Molex Mini-Fit Jr candidate | Balancer harness | Study only; no harness or current rating |
+| RSH1 | Shunt-sense interface candidate | Current measurement | No resistor, package, or rating selected |
+| TH1–TH4 | NTC interface candidates | Temperature sensing | No sensor curve, placement, isolation, or thresholds selected |
+| QD1–QD3 / K1–K3 | External driver/contactor interfaces | Pack switching | No driver, coil, or contactor selected |
+| F1 / RPRE | External fuse/precharge interfaces | Protection/precharge | No part, rating, or coordination selected |
 
-## KiCad implementation and release checks
+## Future hardware scope (not current pending work)
 
 1. Verify the captured BQ76952 cell-monitor circuit against TI's controlled 16S
    reference schematic and final OTP configuration, especially REGIN/REG0,
@@ -272,7 +250,8 @@ boot behavior and firmware before schematic freeze.
 6. Stop at the unbuilt design package per the owner's budget. No physical
    battery hookup, fabricated-board validation or EV qualification is claimed.
 
-## Design release gates still required
+The following items are not active tasks for the current portfolio revision.
+They would require a separately authorized hardware-development project:
 
 - Controlled LF100LA cell datasheet/lot confirmation.
 - Cell-specific charge/discharge limits, temperature limits, and protection

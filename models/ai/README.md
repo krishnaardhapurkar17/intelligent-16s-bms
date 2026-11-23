@@ -47,9 +47,9 @@ whole-cell split with seed `20261110`; see
 The current held-out SOH MAE is 2.66 percentage points (RMSE 3.34, R² 0.647).
 For the selected three-feature RUL model, the development whole-cell holdout
 reports 564-cycle MAE and 919-cycle RMSE. These holdout results were inspected
-during feature development, so they are not final independent evidence. These initial results
-are research evidence, particularly weak for precise RUL use, and do not make
-the estimators suitable for safety decisions.
+during feature development, so they are not final independent evidence. These
+results are research evidence, particularly weak for precise RUL use, and do
+not make the estimators suitable for safety decisions.
 
 A stricter, separate evaluation holds out complete cycling protocol groups 7
 and 9. It reports SOH MAE 2.50 percentage points (RMSE 3.09, R² 0.672) and
@@ -64,8 +64,8 @@ five-feature model achieved 683-cycle MAE and 971-cycle RMSE. The four-RPT
 linear slope baseline achieved 1,964-cycle MAE. The maximum forest error
 remains about 4,608 cycles. This cross-validation comes from the same dataset
 used to develop the model and is not external final-test evidence. The
-and also favor the reduced features, but have been inspected during model
-development. See `results/metrics/lfp_rul_group_cross_validation.json` and
+development holdouts also favor the reduced features, but were inspected
+during model development. See `results/metrics/lfp_rul_group_cross_validation.json` and
 `results/metrics/lfp_rul_baseline_comparison.json`.
 
 A separate one-pack, 3,000-cycle external-source stress evaluation reports
@@ -96,3 +96,12 @@ To reproduce preprocessing and training from the project root, run
 `results/raw/lfp/`; original downloads stay local. The stricter group evaluation
 uses `--split protocol-group` and writes its alternate models under
 `results/raw/lfp/protocol_group_models/`.
+
+## Current portfolio disposition — 21 November 2026
+
+The current SOC/SOH/RUL evaluation work is complete as exploratory evidence;
+it is not a production or safety validation. Do not add independent-pack
+accuracy claims or acceptance thresholds without suitable separately sourced
+ground-truth data. That additional validation is outside the current project
+scope, not an active pending task. Preserve `RESEARCH_ONLY`/warning quality,
+the chemistry/domain limits, and the prohibition on AI control of protection.

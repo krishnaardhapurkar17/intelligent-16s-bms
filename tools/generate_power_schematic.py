@@ -14,12 +14,13 @@ def main():
     s.instance_path = "/8d31a641-7242-46f2-80eb-7c122b5a6e15/98a8aed2-bd7a-448d-980d-f89ab2300362"
     s.page = "4"
     s.text("AUXILIARY POWER — INPUT PROTECTION, 3V3 MCU RAIL AND 5V ISOLATOR RAIL", 30, 25, 1.7, True)
-    s.text("12V input protection and conversion are captured; fuse/TVS energy and thermal ratings remain application review items.", 30, 32)
+    s.text("Prototype 12V input: 10A Littelfuse 0492010-rated fuse, SM8S33A 33V TVS, BUK9Y22-100E and LM74700-Q1.", 30, 32)
     s.add_symbol("Connector_Generic:Conn_01x02", "J1", "VEHICLE_AUX_12V_RAW", 55, 90,
                  "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal", nets={"1":"AUX12_RAW", "2":"GND"})
-    s.add_symbol("Device:Fuse", "F1", "10A AUX fuse placeholder", 95, 90, "", angle=90,
+    s.add_symbol("Device:Fuse", "F1", "10A Littelfuse 0492010", 95, 90, "Fuse:Fuse_1206_3216Metric", angle=90,
                  nets={"1":"AUX12_RAW", "2":"AUX12_FUSED"})
-    s.add_symbol("Device:D_Zener", "D2", "SM8S33A unidirectional TVS", 125, 90, "",
+    s.add_symbol("Device:D_Zener", "D2", "SM8S33A unidirectional TVS", 125, 90,
+                 "Diode_SMD:D_SMB",
                  nets={"1":"AUX12_FUSED", "2":"GND"})
     s.add_symbol("Power_Management:LM74700", "U22", "LM74700QDBVRQ1", 170, 90,
                  "Package_TO_SOT_SMD:SOT-23-6", nets={"1":"REV_FET_VCAP", "2":"GND", "3":"AUX12_FUSED",
@@ -82,6 +83,33 @@ def main():
     s.add_symbol("Power:PWR_FLAG", "FLG4", "PWR_FLAG", 315, 185, nets={"1":"5V_AUX"})
     s.add_symbol("Connector_Generic:Conn_01x03", "J3", "5V_AUX_RAIL_CHECK", 350, 200,
                  "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical", nets={"1":"5V_AUX", "2":"GND", "3":"PGOOD_5V"})
+    s.text("EXTERNAL 58.4V PACK POWER STAGE — PROTOTYPE VALUES ONLY", 30, 245, 1.2, True)
+    s.add_symbol("Connector_Generic:Conn_01x08", "J10", "EXTERNAL_PACK_FUSE_SHUNT_PRECHARGE_CONTACTORS",
+                 55, 275, "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-8-5.08_1x08_P5.08mm_Horizontal",
+                 nets={"1":"PACK_PLUS", "2":"MAIN_POS_EXT", "3":"MAIN_NEG_EXT", "4":"PRECHARGE_EXT",
+                       "5":"SHUNT_P", "6":"SHUNT_N", "7":"LOAD_PLUS", "8":"GND"})
+    s.add_symbol("Connector_Generic:Conn_01x02", "J11", "MAIN_NEGATIVE_EXT",
+                 335, 310, "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
+                 nets={"1":"MAIN_NEG_EXT", "2":"GND"})
+    s.add_symbol("Device:Fuse", "F2", "250A 80Vdc pack fuse", 110, 275, "Fuse:Fuseholder_Blade_ATO_Littelfuse_FLR_178.6165", angle=90,
+                 nets={"1":"PACK_PLUS", "2":"MAIN_POS_EXT"})
+    s.add_symbol("Device:R", "R50", "100R 25W wirewound precharge", 170, 275,
+                 "Resistor_THT:R_Axial_Power_L25.0mm_W6.4mm_P30.48mm", angle=90,
+                 nets={"1":"MAIN_POS_EXT", "2":"PRECHARGE_EXT"})
+    s.add_symbol("Device:C", "C50", "2mF 100V DC-link", 220, 275,
+                 "Capacitor_THT:CP_Radial_D35.0mm_P10.00mm_SnapIn", nets={"1":"LOAD_PLUS", "2":"GND"})
+    s.add_symbol("Relay:Relay_DPST-NO", "K1", "250A 12Vdc main positive", 280, 275,
+                 "Relay_THT:Relay_DPDT_Finder_30.22", nets={"1":"AUX_12V", "2":"MAIN_POS_COIL_P",
+                 "3":"MAIN_POS_EXT", "4":"LOAD_PLUS"})
+    s.add_symbol("Relay:Relay_DPST-NO", "K2", "250A 12Vdc main negative", 335, 275,
+                 "Relay_THT:Relay_DPDT_Finder_30.22", nets={"1":"AUX_12V", "2":"MAIN_NEG_COIL_P",
+                 "3":"MAIN_NEG_EXT", "4":"GND"})
+    s.add_symbol("Relay:Relay_SPST-NO", "K3", "12Vdc precharge contactor", 390, 275,
+                 "Relay_THT:Relay_SPDT_Omron_G5V-1", nets={"1":"AUX_12V", "2":"PRECHARGE_COIL_P",
+                 "3":"PRECHARGE_EXT", "4":"LOAD_PLUS"})
+    s.text("External stage prototype: 250A 80Vdc fuse, 250A contactors, 100-ohm/25W precharge resistor, 2mF DC-link.", 30, 310)
+    s.text("The 100-ohm/25W value gives 34.1W initial in the 58.4V example and requires a calculated pulse/thermal margin.", 30, 316)
+    s.text("Select fuse, contactor coil/pull-in, resistor, shunt and cable from the real fault/load envelope before energizing.", 30, 322)
     s.write()
 
 if __name__ == "__main__":

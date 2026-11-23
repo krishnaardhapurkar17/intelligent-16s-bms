@@ -194,8 +194,14 @@ def add_wurth_transformer(sheet, ref, x, y, nets):
             elif len(prop) > 2 and prop[1] == g.atom("Datasheet"):
                 prop[2] = g.atom(datasheet)
         sheet.libdefs[libid] = custom
-    sheet.add_symbol(libid, ref, "WE-FLYLT 750312504", x, y, nets=nets)
+    sheet.add_symbol(
+        libid, ref, "WE-FLYLT 750312504", x, y,
+        "Transformer_SMD:Pulse_PA1323NL",
+        nets=nets)
     instance = sheet.objects[-1]
+    for item in instance:
+        if isinstance(item, list) and item and item[0] in ("in_bom", "on_board", "dnp"):
+            item[1] = "no" if item[0] != "dnp" else "yes"
     for prop in g.children(instance, "property"):
         if len(prop) > 2 and prop[1] == g.atom("Datasheet"):
             prop[2] = g.atom(datasheet)

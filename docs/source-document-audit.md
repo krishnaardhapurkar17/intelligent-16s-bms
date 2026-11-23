@@ -1,6 +1,6 @@
 # Source Document Review
 
-Reviewed 10 November 2026; follow-up status updated 13 November 2026. This
+Reviewed 10 November 2026; follow-up status updated 21 November 2026. This
 review covers the six Word baselines and three workbooks in
 `Intelligent_BMS_Word_Documents`. Original content and historical audit sheets
 were retained. Current-status addenda were appended to the V&V, execution, and
@@ -18,9 +18,9 @@ current revision, PCB layout and KiCad SPICE simulation are also deferred;
 physical fabrication and testing remain out of scope.
 
 The SRS defines SYS-F-001 through SYS-F-025 and SYS-NF-001 through SYS-NF-008.
-The V&V plan defines SIM-001 through SIM-020. Numerical targets are explicitly
-TBD until the operating envelope and baseline are justified; no arbitrary
-acceptance thresholds have been substituted.
+The V&V plan defines SIM-001 through SIM-020. The original source documents
+retain their historical TBD performance targets; the current portfolio
+acceptance boundary is documented separately in the 21 November addendum below.
 
 The source documents specifically require active balancing to be separate from
 the BQ76952 passive bleed feature. At the original review, the repository
@@ -54,25 +54,23 @@ action or limitation. Their dashboards now cover all 75 tasks. These
 assessments are not owner approval or hardware-release evidence. The separate
 evidence-based reconciliation remains the detailed cross-project view:
 `outputs/01a1c0ed-8d57-7813-b837-d1bb78c2df39/project_tracker_reconciliation.xlsx`.
-Updated 13 November 2026, it classifies 40 tasks as evidence verified, 25 as
-implemented with open evidence, 8 as open plan items, and 2 as deferred from
-the current scope. PCB-specific tasks are explicitly deferred rather than
-misreported as in progress. The project owner still needs to review the
-statuses and approve any baseline changes.
+Updated 13 November 2026, it originally classified 40 tasks as evidence
+verified, 25 as implemented with open evidence, 8 as open plan items, and 2 as
+deferred. This assessment is superseded by the 21 November scope update below.
 
 The original GOV-003 audit sheets remain a historical snapshot: they correctly
 describe their audit-time findings, but some “not implemented” classifications
 are stale for the current repository. A `Current Scope Update` sheet records
-the 13 November status, current hardware restrictions, verification boundary,
-and next gates. The three Word plans listed above also contain dated status
-addenda; their baseline content remains intact.
+the current hardware restrictions, verification boundary, and task disposition.
+The V&V, execution, and risk plans have 13 November status addenda; the SRS,
+architecture, V&V, execution, and risk plans now also have 21 November scope
+addenda. Their baseline content remains intact.
 
-The dashboard formulas and status fields were inspected structurally. The
-reconciliation workbook was updated on 13 November with current task statuses
-and regenerated previews. Workbook formulas are configured to recalculate when
-opened in a spreadsheet application; a native spreadsheet calculation engine
-is unavailable here, so formula results have not been recalculated in
-Excel/LibreOffice.
+As of 13 November, dashboard formulas and status fields had been inspected
+structurally; the reconciliation workbook was updated and previewed. Workbook
+formulas are configured to recalculate when opened in a spreadsheet
+application; a native spreadsheet calculation engine is unavailable here, so
+formula results have not been recalculated in Excel/LibreOffice.
 
 ## Review limits
 
@@ -82,3 +80,29 @@ could not be completed because the bundled renderer could not locate its
 required LibreOffice executable. Therefore page layout, pagination, and visual
 clipping remain unverified. This limitation does not prevent the content and
 cross-reference review recorded here.
+
+## Final portfolio scope update — 21 November 2026
+
+The current scope is explicitly a software-model portfolio plus an
+unvalidated schematic study. The LF100LA values and 50 A current examples are
+model inputs only, not a confirmed hardware operating envelope. Current
+software acceptance is based on passing tests, reproducible outputs,
+traceability, and stated limitations; no numerical diagnostic or AI accuracy
+criterion is claimed.
+
+The 75-task reconciliation and source project trackers were revised to
+separate evidence completed for this bounded scope from work requiring
+controlled vehicle/cell inputs or independent data. Hardware component
+selection, physical safety implementation, and independent multi-pack AI
+validation are Deferred from current scope, not complete and not active
+pending tasks. AI estimates remain research-only. The active tracker and its
+generator are the source of the current status counts and task-level
+dispositions. Current counts are 45 evidence verified, 13 implemented with
+open evidence, 1 open plan item, and 16 deferred. REQ-002 (physical pack
+operating envelope), REQ-004 (numerical performance acceptance), and VER-003
+(final hardware/performance acceptance) are Deferred: simulation inputs and
+software regression results do not satisfy those engineering requirements.
+
+The user's 21 November instruction authorized this scope update. It is not
+independent hardware design approval, a controlled requirements sign-off, or
+a certification.

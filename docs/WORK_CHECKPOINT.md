@@ -1,8 +1,46 @@
 # Project progress checkpoint — intelligent 16S BMS
 
-## Current scope/status update — 13 November 2026
+## Current scope/status update — 21 November 2026
 
-The current request is to complete non-PCB, non-KiCad-simulation work and
+The current portfolio boundary is software-model evidence plus an unvalidated
+schematic study. No hardware build, purchase, battery connection, or vehicle
+operation is included.
+
+- Set the model-only reference to the existing 16S LFP/LF100LA Version A
+  project data (100 Ah, 51.2 V nominal, derived 40.0–58.4 V cell-record
+  endpoints). The 50 A value is a software scenario, not a hardware rating.
+  No charger/load/fault-current operating envelope or numerical AI accuracy
+  threshold is claimed.
+- REQ-002, REQ-004, and VER-003 remain Deferred because model inputs and
+  reproducibility tests cannot establish a physical operating envelope or
+  final numerical performance/safety acceptance.
+- Accepted current software evidence criteria: 58/58 regression stages passed;
+  37/37 artifact-producing stages; all 112 expected files checked; 9/9
+  generated-report checks; 33/33 requirement-evidence mappings; 113 unit tests
+  collected. This is reproducibility/evidence acceptance only, not hardware
+  safety or algorithm-performance acceptance.
+- Reclassified hardware-specific component selection and physical release
+  tasks as Deferred from current scope. Grounded USB use remains prohibited
+  while pack-connected; active balancing remains no-populate; physical IMD/HVIL
+  is not implemented. Do not connect a battery.
+- Current SOC/SOH/RUL evaluations are documented as research evidence.
+  Independent multi-pack validation and production accuracy thresholds are
+  deferred; AI remains `RESEARCH_ONLY`, warning-quality, and outside primary
+  protection/control. LFP SOC AI remains disabled.
+- Updated the decision log (ADR-010 to ADR-012), requirements/assumptions
+  records, hardware status/design basis, portfolio evidence register, active
+  reconciliation, both source trackers, GOV-003 addendum, and current Word
+  governance addenda.
+- Current tracker assessment: 45 evidence verified, 13 implemented with open
+  evidence, 1 open plan item, and 16 deferred. Items from requests 1, 2, 3,
+  and 5 are either verified for the bounded scope or deferred; they are no
+  longer active next actions.
+- Separate remaining items: KiCad SPICE simulation (not run in this update)
+  and publication/provenance review. These were not part of this request.
+
+## Prior scope/status update — 13 November 2026
+
+The earlier request was to complete non-PCB, non-KiCad-simulation work and
 update the progress records. PCB layout, KiCad SPICE simulation, fabrication,
 battery connection and physical validation are not included in this revision.
 
@@ -28,7 +66,7 @@ battery connection and physical validation are not included in this revision.
 - No electrical connectivity changes, hardware validation, or KiCad SPICE run
   are claimed.
 
-## Progress-record validation — 13 November 2026
+## Progress-record validation — 13 November 2026 (historical)
 
 - Both source project-tracker workbooks retain 75 task IDs matching the active
   reconciliation. Current statuses map to 40 Completed, 25 In Progress,
@@ -47,7 +85,7 @@ battery connection and physical validation are not included in this revision.
   tracker update. KiCad SPICE simulation remains unrun by request.
 
 The software results below are a historical checkpoint as of 10 November 2026;
-the 13 November tracker/document updates are recorded above.
+the 13 and 21 November tracker/document updates are recorded above.
 
 ## Completed and verified in this continuation
 
@@ -106,25 +144,25 @@ the 13 November tracker/document updates are recorded above.
 - Regression and traceability reports: `results/regression/regression_report.json`,
   `results/regression/traceability_validation.json`.
 
-## Software work still open
+## Future enhancements excluded from current pending work
 
-1. Improve LFP RUL accuracy and obtain several genuinely independent packs with
-   measured end-of-life targets; keep AI estimates research-only meanwhile.
-2. Define and approve numerical performance/coverage acceptance criteria.
-3. Decide whether LFP AI SOC is needed. If it is, obtain suitable independent
-   LFP voltage/current/temperature data with reference SOC labels. Current
-   coulomb-counting/OCV fusion is the implemented baseline.
-4. Externalize/version simulation configurations that remain implicit and
-   extend structured runtime capture beyond the 9 stages currently producing
-   snapshots.
-5. Continue targeted testing of lower-covered protection and thermal logic as
-   acceptance criteria require; 79.91% line coverage is measured, not a pass
-   threshold.
-6. Complete design-owner review of the reconciled tracker workbook. Visual
-   Word page layout and native spreadsheet formula recalculation remain
-   unverified because no office renderer/calculation engine is available.
+The following are explicitly not active pending tasks in this portfolio
+revision. They require a new scope or new external inputs:
 
-## Deferred by project scope at the 10 November checkpoint
+1. Independent multi-pack SOH/RUL validation and any production accuracy claim.
+2. LFP SOC AI development; it remains disabled, with the current software
+   coulomb-counting/OCV estimator as the LFP baseline.
+3. Vehicle-specific acceptance thresholds, hardware ratings, and coverage
+   targets; no owner-approved values or controlled application requirements
+   were supplied.
+4. Hardware procurement, independent design review, physical IMD/HVIL,
+   fabricated-board tests, and hardware performance measurements.
+
+Current code/test and evidence requirements are checked by the 21 November
+regression run. Visual Word pagination and spreadsheet formula calculation
+remain rendering limitations, not project-completion prerequisites.
+
+## Scope exclusions recorded at the 10 November checkpoint (historical)
 
 - PCB fabrication, physical hardware testing, and Raspberry Pi target-device
   performance measurement are deferred. Simulation does not imply physical or

@@ -4,11 +4,11 @@
 
 **Document ID:** GOV-003
 
-**Revision:** 0.2
+**Revision:** 0.3
 
-**Date:** 13 November 2026
+**Date:** 21 November 2026
 
-**Status:** Working Draft
+**Status:** Working Draft — current portfolio scope baseline
 
 ---
 
@@ -32,6 +32,37 @@ This matrix covers:
 - Supporting implementation and test evidence.
 - Outstanding engineering actions.
 
+### Current portfolio scope decision — 21 November 2026
+
+The current deliverable is software-model evidence and a non-release schematic
+study, not a cell/vehicle-specific hardware design. The existing
+`eve_lf100la_vA.json` is the simulation reference only: 16S LFP, 100 Ah nominal,
+3.2 V nominal per cell, and 2.5–3.65 V per-cell model limits. The 50 A value
+used by selected model scenarios is a scenario input, not a pack current
+rating. These values do not establish an approved operating envelope or
+protection thresholds.
+
+Current-scope acceptance is based on the unit/regression suites, expected
+machine-readable artifacts, traceability validation, and explicit assumption
+and limitation reporting. No numerical diagnostic or AI performance threshold
+is accepted, and no physical safety criterion is verified. Hardware ratings,
+independent multi-pack AI validation, and physical safety features are
+explicitly outside this revision; related tracker entries are Deferred, not
+complete or active work. See ADR-010 through ADR-012 in
+`docs/decision-log.md`.
+
+The current acceptance run used `.venv\Scripts\python.exe
+tests\regression\run_regression.py`: 58/58 regression stages passed, with
+37/37 artifact-producing stages, all 112 expected files, 9/9 generated-report
+checks, and 33/33 requirement-evidence mappings. `tests/unit` currently
+collects 113 tests. These criteria establish software/evidence reproducibility
+only; they do not set SOC/SOH/RUL accuracy, diagnostic performance, or hardware
+safety acceptance limits.
+REQ-002 (physical pack operating envelope), REQ-004 (numerical performance
+acceptance), and VER-003 (final hardware/performance acceptance) remain
+Deferred. Simulation references and regression passes do not satisfy these
+engineering requirements.
+
 ## 3. Status Definitions
 
 | Status | Meaning |
@@ -40,6 +71,7 @@ This matrix covers:
 | Partially Implemented | Some required functionality exists, but the complete requirement is not satisfied. |
 | Not Implemented | No qualifying implementation has been identified. |
 | Not Verified | Implementation may exist, but sufficient verification evidence is unavailable. |
+| Deferred from current scope | Explicitly excluded from this portfolio revision; not complete. |
 
 ## 4. Functional Requirements Traceability
 
@@ -60,7 +92,7 @@ implementation, verification method and evidence.
 | SYS-F-009 | The system shall provide severity and confidence interpretation for diagnostic outputs. | Categorical severity and evidence-grade interpretation | SIM-008 | software/diagnostics/lfp_16s_supervisory_controller.py; tests/unit/test_lfp_16s_supervisory_fault_injection.py; docs/software-interface-boundaries.md | Implemented | Evidence grades are categorical, not calibrated probabilities. |
 | SYS-F-010 | Balancing shall represent energy transfer or a documented equivalent. | Passive resistor-bleed model and separate generic shared-capacitor-bank transfer abstraction | SIM-009 | models/balancing/lfp_16s_passive_balancing.py; models/balancing/lfp_16s_switched_cap_active_balancing.py; models/balancing/run_active_passive_comparison.py; tests/unit/test_lfp_16s_switched_cap_balancing.py; results/metrics/lfp_16s_active_passive_balancing.json | Implemented | Active model is a software-level behavioral abstraction; it is not a component-level converter design. |
 | SYS-F-011 | Balancing shall enforce eligibility checks and safety interlocks. | Passive and active controllers gate transfer on temperature, fault, sensor validity, charge mode and BDU state | SIM-010 | models/balancing/lfp_16s_switched_cap_active_balancing.py; tests/unit/test_lfp_16s_switched_cap_balancing.py; software/protection/lfp_16s_bdu_balancing_integration.py | Implemented | Active gating is verified in software tests only. |
-| SYS-F-012 | The system shall evaluate SOC, SOH and RUL using documented features and targets. | LFP scenario estimators, chemistry-gated AI inference adapters, and LFP RPT forests for SOH/RUL | SIM-018 | models/pack-model/lfp_16s_soc_estimator.py; models/pack-model/lfp_16s_soh_estimator.py; models/pack-model/lfp_16s_rul_estimator.py; software/estimation/ai_battery_estimators.py; models/ai/lfp_soh_ensemble.json; models/ai/lfp_rul_ensemble.json; results/metrics/lfp_ai_validation.json; results/metrics/lfp_ai_protocol_group_validation.json; results/metrics/lfp_rul_group_cross_validation.json; results/metrics/lfp_rul_external_pack_validation.json; docs/decision-log.md | Partially Implemented | LFP SOC AI is explicitly unsupported by ADR-004. SOH/RUL estimates remain research-only; grouped RUL MAE is about 650 cycles with maximum error about 4,608 cycles. The separate one-pack test has dataset-boundary labels and does not establish end-of-life generalization. Acceptance criteria and more independent packs remain open. |
+| SYS-F-012 | The system shall evaluate SOC, SOH and RUL using documented features and targets. | LFP scenario estimators, chemistry-gated AI inference adapters, and LFP RPT forests for SOH/RUL | SIM-018 | models/pack-model/lfp_16s_soc_estimator.py; models/pack-model/lfp_16s_soh_estimator.py; models/pack-model/lfp_16s_rul_estimator.py; software/estimation/ai_battery_estimators.py; models/ai/lfp_soh_ensemble.json; models/ai/lfp_rul_ensemble.json; results/metrics/lfp_ai_validation.json; results/metrics/lfp_ai_protocol_group_validation.json; results/metrics/lfp_rul_group_cross_validation.json; results/metrics/lfp_rul_external_pack_validation.json; docs/decision-log.md | Partially Implemented | Current research evaluations are complete for this portfolio scope. LFP SOC AI remains disabled. SOH/RUL remain RESEARCH_ONLY: development holdouts were inspected during model development; the separate RUL stress test covers one pack and uses dataset-endpoint labels. Independent multi-pack validation and accuracy thresholds are outside current scope, not release claims. |
 | SYS-F-013 | Each simulation shall log its scenario configuration, model version, random seed and metrics. | Per-stage execution manifests with literal and output-derived configuration snapshots, model hashes, generated artifact hashes, and seeded robustness repeatability | SIM-012 | tests/regression/run_regression.py; tests/regression/check_reproducibility.py; results/regression/regression_report.json; results/regression/reproducibility_report.json | Partially Implemented | Some simulations do not emit a complete machine-readable runtime configuration; externalize/version those inputs and register any untracked experiments. |
 | SYS-F-014 | The system shall generate machine-readable outputs and plots. | Per-stage expected-artifact manifest and project-wide CSV/JSON/PNG integrity validator | SIM-001 | tests/regression/expected_artifacts.json; tests/regression/run_regression.py; tests/regression/validate_reports.py; docs/plot-review-record.md | Implemented | Re-run manifest and format checks after experiment output changes; review new plot families when added. |
 | SYS-F-015 | The system shall define a transport-independent message schema suitable for future CAN integration. | Versioned BMS message contract | SIM-017 | software/interfaces/message_schema.py; docs/software-interface-boundaries.md | Implemented | CAN identifiers and bus timing remain future integration work. |
@@ -81,7 +113,7 @@ implementation, verification method and evidence.
 |---|---|---|---|---|---|---|
 | SYS-NF-001 | A clean environment shall reproduce the core simulation. | Environment and dependency configuration | Fresh Python 3.13.7 virtual environment, full unit and regression suites | environment/requirements-core.txt; docs/clean-environment-verification.md; results/regression/regression_report.json | Implemented | Repeat after dependency or core simulation changes. |
 | SYS-NF-002 | Configuration and simulation procedures shall be versioned and reproducible. | Per-stage source/configuration fingerprints and seeded robustness repeatability check | SIM-012 | tests/regression/run_regression.py; tests/regression/check_reproducibility.py; results/regression/ | Partially Implemented | Externalize/version configurations and repeat checks for unregistered simulations and environments. |
-| SYS-NF-003 | Software shall use modular architecture and unit tests. | Modular software architecture, unit tests and measured branch coverage | 112 unit tests after the added assumption-model cases; full regression; coverage report | software/; tests/; results/regression/traceability_validation.json; results/metrics/unit_test_coverage.json | Partially Implemented | Aggregate line coverage is 79.91% (branch coverage 69.93%); protection BDU is 65.03%, thermal management 65%, supervisory controller 89.26%, passive balancing 96.59%, and AI adapter 81.35%. Coverage acceptance criteria have not been approved; rerun coverage after adding tests. |
+| SYS-NF-003 | Software shall use modular architecture and unit tests. | Modular software architecture, unit tests and measured branch coverage | 113 tests collected; full 58-stage regression passes; coverage report | software/; tests/; results/regression/regression_summary.txt; results/metrics/unit_test_coverage.json | Partially Implemented | The recorded coverage report is a prior measurement (79.91% line / 69.93% branch; protection BDU 65.03%, thermal 65%, supervisory controller 89.26%, passive balancing 96.59%, AI adapter 81.35%). Coverage targets are not an acceptance criterion for this portfolio revision. |
 | SYS-NF-004 | Reports shall state assumptions and limitations. | Assumptions and limitations in technical docs and every machine-readable metrics report | Automated report-content validation | docs/; results/metrics/; tests/regression/validate_reports.py | Implemented | Preserve report-content assertions as new outputs are added. |
 | SYS-NF-005 | No physical validation or compliance claim shall be made without supporting evidence. | Verification governance | Documentation review | docs/ | Implemented | Maintain this restriction in all project reports and presentations. |
 | SYS-NF-006 | Automotive feature abstractions shall have documented boundaries and source assumptions. | System architecture, interface boundaries and assumptions register | Design review | docs/assumptions-register.md; docs/software-interface-boundaries.md; docs/decision-log.md | Implemented | Revisit the register whenever model inputs, parameter sources or feature boundaries change. |

@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-11-13T08:47:20.901013+00:00",
+  "timestamp_utc": "2026-11-21T14:55:43.791980+00:00",
   "matrix": "docs\\requirements-traceability-matrix.md",
   "requirements_checked": 33,
   "requirements_with_all_evidence_present": 33,
@@ -362,11 +362,11 @@
     },
     {
       "requirement_id": "SYS-NF-003",
-      "verification_ids": "112 unit tests after the added assumption-model cases; full regression; coverage report",
+      "verification_ids": "113 tests collected; full 58-stage regression passes; coverage report",
       "evidence_paths": [
         "software/",
         "tests/",
-        "results/regression/traceability_validation.json",
+        "results/regression/regression_summary.txt",
         "results/metrics/unit_test_coverage.json"
       ],
       "missing_paths": [],

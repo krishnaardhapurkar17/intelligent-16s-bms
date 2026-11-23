@@ -39,13 +39,20 @@ The hardware files are a non-release schematic/design study. Grounded USB
 service is prohibited while the pack is connected; the active-balancer is
 deferred from the build/procurement baseline; external high-voltage switching
 components remain unselected; and physical IMD/HVIL, PCB layout and physical
-validation are outside the current scope. Do not connect a battery to the
-draft design.
+validation are outside the current scope. These are scope boundaries, not
+active build tasks. Do not procure parts or connect a battery to the draft
+design. The LF100LA values and 50 A software cases are simulation references,
+not an approved hardware operating envelope.
 
 Reproducible idealized precharge R-C, software fault-injection, and synthetic dynamic-load SOC
 initialization experiments are included. They are software-model evidence,
 not KiCad SPICE, component-model, hardware, or vehicle validation. See
 `docs/portfolio-evidence-register.md`.
+
+Current-scope acceptance is based on passing software tests, reproducible
+machine-readable evidence, and explicit limitations. AI results remain
+research-only; independent multi-pack validation and production accuracy
+targets are outside this portfolio scope, not pending work.
 
 ## Supplied AI estimators
 
@@ -54,9 +61,10 @@ LFP SOH/RUL forests trained on UConn reference performance tests are also
 available through the AI adapter; their whole-cell held-out results and limits
 are documented in `models/ai/README.md`. LFP SOC AI remains disabled because
 the available data do not support independent cell-held-out validation of a
-temperature-aware model. All AI estimates are research-only warnings and must
-not replace primary protection logic. See `models/ai/README.md` for feature
-contracts and verification evidence.
+temperature-aware model; additional AI validation is outside the current
+portfolio scope, not active pending work. All AI estimates are research-only
+warnings and must not replace primary protection logic. See
+`models/ai/README.md` for feature contracts and verification evidence.
 
 ## Run checks
 Create an isolated environment and install the core project dependencies:

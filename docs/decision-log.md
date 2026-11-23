@@ -45,8 +45,8 @@ Evidence: `results/metrics/lfp_rul_group_cross_validation.json`,
 
 ## ADR-006: External Contactor Pack Switching
 
-Status: Accepted for the preliminary hardware architecture; current and voltage
-targets are provisional and final ratings remain subject to review
+Status: Retained as an unbuilt architecture concept only; hardware ratings and
+selection are deferred under ADR-010/011.
 
 Decision: Use the BMS PCB to monitor/control the pack and command external
 positive and negative main contactors plus a separate precharge contactor and
@@ -56,22 +56,23 @@ controller request and a battery-monitor hardware-inhibit path before
 energizing contactors. The load-side bus voltage must be measured to supervise
 precharge before closing the main contactors.
 
-Rationale: The project cell model identifies EVE LF100LA Version A, and the
-hardware draft sets a 50-A continuous / 100-A, 30-second target. External
-contactors keep traction current off the controller PCB and leave fuse,
-interruption, precharge and thermal coordination in a dedicated external BDU.
-The existing BQ76952 is retained as the 16S cell-monitor/protector candidate;
-the contactor design must use its documented alert/protection interface and
-must not imply that its high-side FET pins directly drive contactor coils.
+No contactor, fuse, shunt, cable, coil, or precharge component is selected, and
+no current/voltage operating limit is approved. This architecture is not a
+hardware release and is not authorized for battery connection.
 
-Evidence and open items: `hardware/design-basis.md` and
+Rationale: External switching is a documented schematic architecture concept
+that keeps traction-current routing off the control-board study. It does not
+establish power-stage ratings, fuse/interruption/precharge coordination, or
+cell-specific BQ76952 settings. The previous 50-A/100-A example is withdrawn
+as a hardware operating target; see ADR-010.
+
+Evidence and boundary: `hardware/design-basis.md` and
 `hardware/circuit-definition.md`; TI's BQ76952 datasheet and TIDA-010208
-reference design. Confirm the controlled LF100LA Version A cell data and load
-profile; complete short-circuit coordination, contactor/precharge sizing,
-external power-stage selection, and independent review before any hardware
-release. A 16-channel LTC3300-2/Wurth active-balancer study is now captured in
-the schematic, but is deferred from the build/procurement baseline. No
-fabricated or physically validated design is claimed.
+reference design. Any future hardware project would need controlled
+application data and independent review. Those activities are not pending
+within this portfolio scope. A 16-channel LTC3300-2/Wurth active-balancer
+study remains deferred from the build/procurement baseline. No fabricated or
+physically validated design is claimed.
 
 ## ADR-007: USB Service Restriction
 
@@ -135,6 +136,90 @@ electrical safety or hardware readiness.
 
 Evidence: `hardware/requirements-status.md`,
 `hardware/design-basis.md`, and `docs/requirements-traceability-matrix.md`.
+
+## ADR-010: Final Portfolio Scope and Simulation-Only Acceptance
+
+Status: Accepted for the current portfolio revision on 21 November 2026; this
+is not a vehicle or hardware design approval.
+
+Decision: Treat the current deliverable as software-model evidence plus an
+unvalidated schematic study. Use the existing LF100LA Version A record only as
+the simulation reference: 16S LFP, 100 Ah nominal capacity, 3.2 V nominal per
+cell, and the 2.5-3.65 V per-cell model limits. Existing software runs include
+a 50 A discharge scenario. These are configuration inputs, not an approved
+pack operating envelope, protection limits, or component ratings.
+
+For this portfolio revision, acceptance means the documented unit/regression
+suite and evidence validators pass, experiment outputs are reproducible and
+machine-readable, and model limitations are stated. No numerical diagnostic,
+SOC/SOH/RUL accuracy threshold or physical safety criterion is accepted.
+Performance thresholds requiring independent reference truth are outside this
+revision. REQ-002 (physical pack operating envelope), REQ-004 (numerical
+performance acceptance), and VER-003 (final hardware/performance acceptance)
+remain Deferred; regression success does not satisfy those engineering
+requirements.
+
+Rationale: The repository does not contain a controlled cell-lot document,
+vehicle load/charger specification, prospective pack fault current, or
+owner-approved performance targets. Deriving physical limits from a model
+record or third-party-hosted cell specification would imply unsupported
+hardware approval.
+
+Evidence: `models/battery-parameters/eve_lf100la_vA.json`,
+`models/battery-parameters/lf100la_ecm_assumptions.json`,
+`docs/requirements-traceability-matrix.md`, and
+`results/regression/regression_summary.txt`. The 21 November run passed 58/58
+regression stages, 37/37 artifact-producing stages, all 112 expected files,
+9/9 generated-report checks, and 33/33 traceability mappings.
+
+## ADR-011: Close Hardware and Physical-Safety Work from Current Scope
+
+Status: Accepted for the current portfolio revision on 21 November 2026.
+
+Decision: Do not select or procure external contactors, fuse, shunt, cables,
+precharge parts, or active-balancer parts. Do not connect a battery to the
+schematic. Keep grounded USB service prohibited while the pack is connected;
+keep the active-balancer no-populate; and state that physical IMD/HVIL, PCB
+layout/DRC, fabrication, and physical validation are not implemented. Mark
+component-selection and physical-design tracker entries Deferred from current
+scope, not complete and not active work.
+
+Rationale: The pack-specific drawings, load and fault data, actual sensor and
+coil selections, controlled datasheets, and physical validation environment
+are not available. These inputs cannot be safely invented or replaced by web
+research into generic parts.
+
+Reopen only under a separately authorized hardware-development scope with
+controlled application data and independent design review. This is a scope
+condition, not an item in the current remaining-work list.
+
+Evidence: `hardware/requirements-status.md`,
+`hardware/design-basis.md`, and `hardware/bom/README.md`.
+
+## ADR-012: Keep AI Evidence Research-Only and Close Current Evaluation Tasks
+
+Status: Accepted for the current software portfolio revision on 21 November
+2026.
+
+Decision: Retain the completed SOC/SOH/RUL evaluations as research evidence.
+Keep AI outputs warning-quality and outside the protection/control path. Keep
+LFP SOC AI disabled. Mark the current SOH/RUL evaluation tasks complete for
+the evidence produced, while explicitly deferring independent multi-pack
+validation and production accuracy thresholds from the current scope.
+
+Rationale: Existing whole-cell and whole-protocol-group results are available,
+but the holdouts were used during development. The separate RUL stress test
+contains one pack and labels RUL to the dataset endpoint rather than
+independently measured end-of-life. No additional independent, appropriately
+labeled pack data or user-provided acceptance targets are available. These
+limitations prevent production claims, but do not invalidate the already
+documented exploratory evaluations.
+
+Evidence: `models/ai/README.md`,
+`results/metrics/lfp_ai_validation.json`,
+`results/metrics/lfp_ai_protocol_group_validation.json`,
+`results/metrics/lfp_rul_group_cross_validation.json`, and
+`results/metrics/lfp_rul_external_pack_validation.json`.
 
 ## ADR-003: Active Balancing Software Abstraction
 

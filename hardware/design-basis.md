@@ -41,36 +41,32 @@ is deferred and not claimed in the current design.
 | Low-level controller | ESP32-S3 module; separate from AI host | Runs the local state machine and contactor sequencing. AI/Linux remains advisory. |
 | CAN | ESP32-S3 TWAI through reinforced TI ISO1042DWRQ1 | Classic CAN at 500 kbit/s is the draft protocol. Confirm the exact orderable variant, isolated supply budget, connector, termination and bus fault environment before release. |
 | Pack switching | External positive/negative main contactors plus external precharge contactor and resistor | 12-V coil-control interface; TPS1H200A-Q1 protected switches are candidates if coil current is under 1.5 A steady. PCB outputs are control-only. |
-| Current measurement | 100-µΩ external Kelvin shunt target to BQ76952 SRP/SRN filter | Use the TI-recommended 100-Ω/100-nF differential filter. Shunt package, thermal design, pulse rating and thresholds remain to be verified. No high-current copper is routed on this PCB. |
-| Temperature | Three external 10-kΩ NTCs on BQ76952 TS1/TS2/TS3 plus board temperature | Confirm the NTC curve, placement, wiring and thresholds against the selected cell/module. |
+| Current measurement | Shunt-sense interface shown; no shunt selected | A draft 100-Ω/100-nF input filter is captured. Shunt value, package, thermal design, pulse rating and thresholds are not selected. No high-current copper is routed on this PCB. |
+| Temperature | NTC input interfaces shown | Sensor curve, placement, wiring, insulation, conversion and thresholds are not selected or validated. |
 | Active balancing | LTC3300-2-family circuit with 16 transformer channels is captured as a schematic study only | Deferred from the build/procurement baseline. Do not populate the Wurth 750312504 candidate without written approval for the intended use or replacement with a reviewed part. BQ76952 passive balancing is the only balancing capability retained in the current baseline; even that configuration requires cell-specific verification. |
 
-## Selected cell basis and provisional operating envelope
+## Simulation reference inputs (not an operating envelope)
 
 - Project model data identifies EVE LF100LA Version A, 3.2 V / 100 Ah LFP.
   The project stores its rated data in
   `models/battery-parameters/eve_lf100la_vA.json`; that document cites a
   third-party-hosted copy of EVE's Version A specification, so the supplied
-  cell lot's own controlled datasheet still needs to be checked before a
-  production release.
-- At 16S, nominal voltage is 51.2 V and the cell-spec endpoints imply 40.0 V
-  (16 × 2.50 V) to 58.4 V (16 × 3.65 V). The BQ76952 16S example also uses a
-  40-V minimum system voltage.
-- Set an **engineering target** of 50 A continuous and 100 A for up to 30 s
-  for the initial external BDU/shunt interface. This is a project-level
-  derating choice informed by the 50-A software scenario and the cell's
-  100-A continuous / 200-A, 30-s pulse maximums. It is not a validated vehicle
-  load profile. Charge-current limit is independently set to 50 A pending
-  charger and thermal review.
-- Use 12-V auxiliary contactor coils as the initial interface assumption, with
-  three control outputs and auxiliary contact feedback. This does not size the
-  coils or approve a particular contactor. The selected parts must be rated
-  for at least 60 V DC, the 50-A continuous / 100-A 30-s operating
-  envelope, the actual pack fault current and the required DC interruption.
-- The pack's prospective short-circuit current, external DC-link capacitance,
-  operating temperature/thermal model and final coil loads remain unknown.
-  Fuse interrupt rating, contactor breaking capacity, precharge resistor and
-  shunt thermal selection must be based on those values before release.
+  cell lot's own controlled datasheet is not in this project. The cell identity
+  is therefore a software-model reference, not a confirmed hardware target.
+- The model record stores 100 Ah nominal capacity and 3.2 V nominal voltage.
+  Sixteen series cells give a 51.2 V nominal model pack; multiplying the
+  record's 2.50 V and 3.65 V cell limits gives 40.0 V and 58.4 V scenario
+  endpoints. Those are model inputs, not approved system limits.
+- The software's 50 A discharge case is a representative test input only.
+  No continuous, charging, pulse, fault-current, or vehicle-load limit is
+  approved. The prior 50-A/100-A hardware target is withdrawn as an operating
+  envelope; do not use it to size or select parts.
+- The 12-V coil, 60-V part, current-limit, precharge, shunt, thermal, and
+  contactor examples elsewhere in this document are schematic placeholders,
+  not selections. No hardware configuration is authorized.
+- Cell-lot identity, charger/load profiles, prospective fault current,
+  external DC-link capacitance, operating environment, and final coil loads
+  are not specified and are outside the current portfolio scope.
 - The project software's active-balancing model uses charge-only operation,
   requires a closed BDU, no protection fault, valid cell sensors, and cell
   temperatures below 45 C. Its provisional thresholds are 1% SOC spread to
@@ -79,29 +75,13 @@ is deferred and not claimed in the current design.
 - The supplied GMP pack sheet describes a separate 8S, 40-Ah product and its
   40-A/80-A BMS and 0.4-A active balance ratings are not transferred here.
 
-## Design review gates
+## Future scope-change conditions — not current pending work
 
-1. Verify the exact EVE LF100LA revision and cell lot, and confirm the
-   provisional 50-A/100-A operating envelope against the vehicle/load profile
-   before setting production protection thresholds.
-2. Confirm the external main/precharge contactor coil ratings and load-side
-   capacitance before selecting the driver, precharge resistor, timing and
-   voltage-difference thresholds.
-3. Select and calculate the external shunt, fuse, contactors, cable and
-   connectors from continuous and fault currents.
-4. Keep active balancing deferred. Only reconsider it after the transformer is
-   approved for the intended use or replaced, and the complete 16S power stage,
-   MOSFET/sense-resistor limits, harness protection, thermal behavior and
-   fail-safe response receive an independent review. The 1-A transfer target
-   remains provisional.
-5. Review BQ76952 cell-tap order, input filtering, unused-pin treatment,
-   supplies, thermistor circuits, alert polarity, autonomous protections and
-   programmed settings against TI documentation.
-6. PCB layout/DRC, independent hardware review, physical IMD/HVIL implementation,
-   fabrication and physical validation are outside the current scope. A clean
-   schematic ERC is not evidence of electrical safety, physical function,
-   compliance or EV qualification. No board should be connected to a battery
-   based on this unbuilt design.
+The cell-lot, vehicle/load, fault-current, coil, capacitance, exact-part,
+independent hardware review, physical IMD/HVIL, PCB, and physical-validation
+items are not active tasks in the current software/portfolio scope. They must
+be re-planned only if a separate hardware-development scope is authorized.
+The schematic is not for battery connection or procurement.
 
 ## Primary references
 

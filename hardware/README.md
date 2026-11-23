@@ -61,9 +61,9 @@ schematic PDF and ERC report are refreshed from the integrated schematic.
 
 The KiCad PCB file contains imported footprints but no routed copper, vias,
 zones or DRC evidence. It is an unrouted placement draft, not a completed
-layout. Contactor coil settings remain provisional; cell-specific
-configuration, external contactor/fuse/precharge selection, physical IMD/HVIL
-and independent review remain open if hardware release is later pursued.
+layout. Cell-specific configuration, external contactor/fuse/precharge
+selection, physical IMD/HVIL and independent review are future-scope conditions,
+not active tasks for the current software/portfolio revision.
 
 The idealized software precharge study is reproducible with
 `tools/run_precharge_assumption_sim.py`; it is not a KiCad SPICE run or

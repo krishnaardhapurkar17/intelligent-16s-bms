@@ -124,6 +124,10 @@ class Sheet:
         inst = ["symbol", ["lib_id", atom(libid)], ["at", xy(x), xy(y), str(angle)],
                 ["unit", "1"], ["exclude_from_sim", "no"], ["in_bom", "yes"],
                 ["on_board", "yes"], ["dnp", "no"], ["uuid", atom(iid)]]
+        if libid == "Power:PWR_FLAG":
+            inst[5] = ["in_bom", "no"]
+            inst[6] = ["on_board", "no"]
+            inst[7] = ["dnp", "yes"]
         # Put fields above/below the graphic; sheet is A3 landscape.
         for name, val, yy in [("Reference", ref, y - 3.0), ("Value", value, y + 3.0),
                               ("Footprint", footprint, y + 7.0), ("Datasheet", "~", y + 9.0)]:
@@ -189,7 +193,8 @@ def main():
     s.page = "2"
     s.text("16S CELL MONITOR — BQ76952 AFE INTERFACE (DESIGN DRAFT)", 35, 24, 1.8, True)
     s.text("Cell-tap filter values follow TI's BQ76952EVM monitor reference: 20 ohm series / 220 nF differential per cell.", 35, 31)
-    s.text("External contactor architecture: BQ76952 FET drivers unused; verify final component ratings before release.", 35, 36)
+    s.text("Prototype BQ76952 configuration: OV 3.55 V/cell, UV 2.55 V/cell, OCD 60 A, SCD 100 A, 4.7-kohm I2C pull-ups.", 35, 36)
+    s.text("Example settings are not calibrated hardware limits; verify against the final cell datasheet and controlled test plan.", 35, 41)
     bq_nets = {}
     # BQ76952 symbol pin number-to-net mapping. Pins follow TI data sheet pinout.
     pin_net_names = {
@@ -256,7 +261,7 @@ def main():
         s.add_symbol(cap_lib, f"C{20+idx}", "220nF", 350, y,
                      "Capacitor_SMD:C_0603_1608Metric", angle=0, nets={"1":net, "2":"GND"})
     # Current-sense filter and Kelvin input connector: SRP/SRN signal polarity is positive on charge.
-    s.text("KELVIN SHUNT INPUT — 100 uOhm external shunt target; verify direction and calibrate", 185, 225, 1.0, True)
+    s.text("KELVIN SHUNT INPUT — prototype 100 uohm, 250 A continuous, 25 mV full scale, 6.25 W at 250 A", 185, 225, 1.0, True)
     s.add_symbol("Connector_Generic:Conn_02x02_Odd_Even", "J2", "SHUNT_KELVIN", 55, 230,
                  "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
                  nets={"1":"SHUNT_P", "2":"SHUNT_N", "3":"GND", "4":"GND"})

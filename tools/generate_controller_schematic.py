@@ -170,7 +170,9 @@ def main():
     add_custom_device(s, "Connector_Generic:Conn_02x08_Odd_Even", "TI:UCC33421-Q1", "U17", "UCC33421QDHARQ1", 310, 205,
                       {"1":"ISO_PWR_FAULT_N", "2":"5V_AUX", "3":"NC", "4":"GND", "5":"NC", "6":"NC", "7":"NC", "8":"NC",
                        "9":"VISO_5V", "10":"VISO_5V", "11":"NC", "12":"CAN_GND_ISO", "13":"NC", "14":"NC", "15":"NC", "16":"NC"},
-                      iso_power_names, iso_power_types, "", "https://www.ti.com/lit/ds/symlink/ucc33421-q1.pdf")
+                      iso_power_names, iso_power_types,
+                      "Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm",
+                      "https://www.ti.com/lit/ds/symlink/ucc33421-q1.pdf")
     s.add_symbol("Device:C", "C11", "15nF VINP bypass", 265, 185, "Capacitor_SMD:C_0402_1005Metric", nets={"1":"5V_AUX", "2":"GND"})
     s.add_symbol("Device:C", "C12", "10uF VINP bulk", 265, 215, "Capacitor_SMD:C_0805_2012Metric", nets={"1":"5V_AUX", "2":"GND"})
     s.add_symbol("Device:C", "C13", "15nF VCC bypass", 355, 185, "Capacitor_SMD:C_0402_1005Metric", nets={"1":"VISO_5V", "2":"CAN_GND_ISO"})
@@ -269,7 +271,7 @@ def main():
     s.add_symbol("Connector_Generic:Conn_01x04", "J9", "COIL_OUTPUTS", 385, 365,
                  "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal",
                  nets={"1":coils[0], "2":coils[1], "3":coils[2], "4":"GND"})
-    s.text("Coils return to VSS. Driver current limit/latch timing are provisional 2A / 0.2s settings; confirm pull-in current and thermal rise from selected coil datasheets.", 30, 415)
+    s.text("Prototype coil stage: 12W / 1A 12V coils, TPS1H200A-Q1 1.5A switches, 2A latch limit and 0.2s delay. Verify selected coil data.", 30, 415)
     # AFE health requires both BQ ALERT inactive and BQ REG18 above the
     # supervisor threshold. The automotive window watchdog must also be healthy.
     s.add_symbol("74xGxx:74LVC1G08", "U10", "SN74LVC1G08-Q1 AFE health gate", 75, 335,
