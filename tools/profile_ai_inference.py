@@ -78,6 +78,7 @@ def main() -> int:
     ]
     tf_available = importlib.util.find_spec("tensorflow") is not None
     soc_result = {"available": False, "reason": "TensorFlow not installed"}
+    lfp_soc_result = {"available": False, "reason": "TensorFlow not installed"}
     if tf_available:
         norm = json.loads((ROOT / "models/ai/soc_norm_constants.json").read_text(encoding="utf-8"))
         window = np.tile(np.array([norm["V_min"], norm["I_min"], norm["T_min"]], dtype=np.float32),
@@ -87,6 +88,15 @@ def main() -> int:
                           "benchmark": benchmark("NMC SOC CNN-LSTM", lambda: estimator.predict_soc_window(window, chemistry="NMC"), 100)}
         except Exception as exc:
             soc_result = {"available": False, "reason": f"inference failed: {type(exc).__name__}: {exc}"}
+
+        lfp_window = np.tile(np.array([3.25, -6.0, 25.0], dtype=np.float32), (30, 1))
+        try:
+            lfp_soc_result = {
+                "available": True,
+                "benchmark": benchmark("LFP SOC MS-TCN-BiGRU-Attention", lambda: estimator.predict_soc_window(lfp_window, chemistry="LFP"), 100)
+            }
+        except Exception as exc:
+            lfp_soc_result = {"available": False, "reason": f"inference failed: {type(exc).__name__}: {exc}"}
     current, peak = tracemalloc.get_traced_memory()
     report = {
         "environment": {"python": sys.version, "platform": platform.platform(),
@@ -97,6 +107,7 @@ def main() -> int:
                    "python_traced_peak_mb": peak / (1024 * 1024)},
         "portable_model_benchmarks": results,
         "soc_cnn_lstm": soc_result,
+        "lfp_soc_tensorflow": lfp_soc_result,
         "limitations": [
             "Desktop results do not estimate Raspberry Pi performance.",
             "Latency covers warmed single-sample calls in one process, not concurrent load or end-to-end telemetry.",

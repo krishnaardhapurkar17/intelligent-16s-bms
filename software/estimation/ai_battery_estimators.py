@@ -18,6 +18,8 @@ from software.interfaces.message_schema import BMSMessage, Quality
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+import os
+os.environ.setdefault("KERAS_HOME", str(PROJECT_ROOT / ".tmp" / "keras"))
 MODEL_DIR = PROJECT_ROOT / "models" / "ai"
 SOC_FEATURES = ("voltage_v", "current_a", "temperature_c")
 SOH_FEATURES = (
@@ -151,7 +153,9 @@ class BatteryAIEstimators:
         self._soh = _PortableEnsemble(self.model_dir, "soh_ensemble.json")
         self._rul = _PortableEnsemble(self.model_dir, "rul_ensemble.json")
         self._soc_model = None
+        self._lfp_soc_model = None
         self._soc_norm = None
+        self._lfp_soc_norm = None
         self._soc_buffer: list[list[float]] = []
         self._lfp_soh = None
         self._lfp_rul = None
@@ -161,6 +165,9 @@ class BatteryAIEstimators:
         self._soc_norm = json.loads(
             (self.model_dir / "soc_norm_constants.json").read_text(encoding="utf-8")
         )
+        lfp_norm_file = self.model_dir / "lfp_soc_norm_constants_tf.json"
+        if lfp_norm_file.exists():
+            self._lfp_soc_norm = json.loads(lfp_norm_file.read_text(encoding="utf-8"))
 
     def _load_soc_model(self):
         if self._soc_model is None:
@@ -175,9 +182,51 @@ class BatteryAIEstimators:
             )
         return self._soc_model
 
+    def _load_lfp_soc_model(self):
+        if self._lfp_soc_model is None:
+            try:
+                import tensorflow as tf
+            except ImportError as exc:
+                raise RuntimeError(
+                    "LFP SOC inference requires TensorFlow"
+                ) from exc
+            self._lfp_soc_model = tf.keras.models.load_model(
+                self.model_dir / "lfp_soc_tensorflow.keras", compile=False
+            )
+        return self._lfp_soc_model
+
     def predict_soc_window(
         self, window: np.ndarray, *, chemistry: str
     ) -> AIEstimate:
+        chem_key = _chemistry_key(chemistry)
+        if chem_key == "LFP":
+            data = np.asarray(window, dtype=np.float32)
+            seq_len = 30
+            if data.shape[0] != seq_len or data.shape[1] < 3 or not np.isfinite(data).all():
+                raise ValueError(f"LFP window must be a finite {seq_len}x3 (or {seq_len}x5) array [V, A, °C]")
+            
+            nc = self._lfp_soc_norm or {
+                "V_min": 2.0, "V_max": 3.7, "I_min": -10.0, "I_max": 10.0,
+                "T_min": 0.0, "T_max": 60.0, "dv_dt_min": -0.05, "dv_dt_max": 0.05,
+                "delta_Q_min": -0.10, "delta_Q_max": 0.10,
+            }
+            v = data[:, 0]
+            i_curr = data[:, 1]
+            temp = data[:, 2]
+
+            v_norm = np.clip((v - nc["V_min"]) / (nc["V_max"] - nc["V_min"]), 0.0, 1.0)
+            i_norm = np.clip((i_curr - nc["I_min"]) / (nc["I_max"] - nc["I_min"]), 0.0, 1.0)
+            t_norm = np.clip((temp - nc["T_min"]) / (nc["T_max"] - nc["T_min"]), 0.0, 1.0)
+            dv = np.diff(v, prepend=v[0])
+            dv_norm = np.clip((dv - nc["dv_dt_min"]) / (nc["dv_dt_max"] - nc["dv_dt_min"]), 0.0, 1.0)
+            dq = np.cumsum(i_curr) / 3600.0
+            dq_norm = np.clip((dq - nc["delta_Q_min"]) / (nc["delta_Q_max"] - nc["delta_Q_min"]), 0.0, 1.0)
+
+            feats = np.column_stack([v_norm, i_norm, t_norm, dv_norm, dq_norm])
+            prediction = self._load_lfp_soc_model()(feats[np.newaxis, ...], training=False)
+            value = float(np.clip(np.asarray(prediction).reshape(-1)[0], 0.0, 1.0))
+            return AIEstimate(value, "1", "SOC-LFP-MS-TCN-ATTN", "Universidad de Sevilla 32700 LFP")
+
         _require_supported_chemistry(chemistry, {"NMC"})
         data = np.asarray(window, dtype=np.float32)
         seq_len = int(self._soc_norm["SEQ_LEN"])
@@ -194,13 +243,14 @@ class BatteryAIEstimators:
     def update_soc(
         self, *, voltage_v: float, current_a: float, temperature_c: float, chemistry: str
     ) -> AIEstimate | None:
-        _require_supported_chemistry(chemistry, {"NMC"})
+        _require_supported_chemistry(chemistry, {"NMC", "LFP"})
         sample = np.asarray([voltage_v, current_a, temperature_c], dtype=np.float32)
         if not np.isfinite(sample).all():
             raise ValueError("SOC inputs must be finite")
         self._soc_buffer.append(sample.tolist())
-        self._soc_buffer = self._soc_buffer[-int(self._soc_norm["SEQ_LEN"]):]
-        if len(self._soc_buffer) < int(self._soc_norm["SEQ_LEN"]):
+        seq_len = 30
+        self._soc_buffer = self._soc_buffer[-seq_len:]
+        if len(self._soc_buffer) < seq_len:
             return None
         return self.predict_soc_window(np.asarray(self._soc_buffer), chemistry=chemistry)
 

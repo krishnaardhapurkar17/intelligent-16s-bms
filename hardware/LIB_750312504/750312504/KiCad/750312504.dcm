@@ -1,0 +1,9 @@
+EESchema-DOCLIB  Version 2.0
+#
+$CMP 750312504
+D WE-FB Flyback transformer for DC/DC Converter EP13 SMT: Ui = 2-5V: Uo1 = 20V/0.250A : f = 130-300kHz
+K
+F https://www.we-online.com/catalog/datasheet/750312504.pdf
+$ENDCMP
+#
+#End Doc Library

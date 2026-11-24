@@ -1,0 +1,9 @@
+Manufacturer=Würth Elektronik
+PartNumber=750312504
+PartCategory=Transformer
+PackageCategory=Other
+PinCount=8
+Version=5.2
+Released=2017-06-12 11:29:29
+Downloaded=2026-11-23 10:41:01
+3D=Y

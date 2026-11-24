@@ -1,4 +1,5 @@
 """Generate the low-voltage auxiliary buck schematic draft."""
+import json
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).parent))
@@ -6,6 +7,19 @@ import generate_afe_schematic as g
 
 g.ROOT_UUID = "5ee629e3-79f2-4315-a091-b369b3c0cc1a"
 g.PROJECT = "intelligent_16s_bms"
+
+def mark_off_board(sheet, refs):
+    for symbol in sheet.objects:
+        if not symbol or symbol[0] != "symbol":
+            continue
+        ref = g.prop(symbol, "Reference")
+        if ref is None or json.loads(ref) not in refs:
+            continue
+        g.children(symbol, "on_board")[0][1] = "no"
+        footprint = next(p for p in g.children(symbol, "property")
+                         if p[1] == g.atom("Footprint"))
+        footprint[2] = g.atom("")
+
 
 def main():
     g.OUT = Path("hardware/kicad/power_aux_12v.kicad_sch")
@@ -110,6 +124,7 @@ def main():
     s.text("External stage prototype: 250A 80Vdc fuse, 250A contactors, 100-ohm/25W precharge resistor, 2mF DC-link.", 30, 310)
     s.text("The 100-ohm/25W value gives 34.1W initial in the 58.4V example and requires a calculated pulse/thermal margin.", 30, 316)
     s.text("Select fuse, contactor coil/pull-in, resistor, shunt and cable from the real fault/load envelope before energizing.", 30, 322)
+    mark_off_board(s, {"J210", "J211", "F2", "R250", "C250", "K1", "K2", "K3"})
     s.write()
 
 if __name__ == "__main__":

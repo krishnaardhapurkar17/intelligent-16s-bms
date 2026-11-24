@@ -1,0 +1,142 @@
+;Proteus Design Interchange Format
+(PDIF
+ (vendor "SamacSys Limited")
+ (version 1 0)
+ (library
+  (part "750312504"
+   (description "WE-FB Flyback transformer for DC/DC Converter EP13 SMT: Ui = 2-5V: Uo1 = 20V/0.250A : f = 130-300kHz")
+   (family "XFR")
+   (package "750312504")
+   (attribute "Datasheet Link" "https://www.we-online.com/catalog/datasheet/750312504.pdf")
+   (attribute "Geometry.Height" "12.7mm")
+   (attribute "Manufacturer_Name" "Wurth Elektronik")
+   (attribute "Manufacturer_Part_Number" "750312504")
+   (attribute "Mouser Part Number" "710-750312504")
+   (attribute "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Wurth-Elektronik/750312504?qs=J4sk5G6CMwZVyezgowrZZw%3D%3D")
+   (attribute "Arrow Part Number" "")
+   (attribute "Arrow Price/Stock" "")
+   (gate
+    (symbol "750312504")
+    (pin "PRI_1" 1 PS)
+    (pin "PRI_2" 2 PS)
+    (pin "SEC_1" 4 PS)
+    (pin "SEC_2" 5 PS)
+    (pin "SEC_3" 6 PS)
+    (pin "SEC_4" 7 PS)
+    (pin "PRI_3" 9 PS)
+    (pin "PRI_4" 10 PS)
+   )
+  )
+  (symbol "750312504"
+   (units THOU)
+   (origin (pt 0 0))
+   (graphic
+    (stroke 10)
+    (path (pt 200 100) (pt 1000 100) (pt 1000 -400) (pt 200 -400) (pt 200 100) (closed))
+   )
+   (terminal
+    (body (symbol "PIN") (pt 0 -300) (rot 0) (mir 0) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 0 -200) (rot 0) (mir 0) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 0 -100) (rot 0) (mir 0) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 0 0) (rot 0) (mir 0) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 1200 0) (rot 0) (mir X) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 1200 -100) (rot 0) (mir X) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 1200 -200) (rot 0) (mir X) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+   (terminal
+    (body (symbol "PIN") (pt 1200 -300) (rot 0) (mir X) (visible true))
+    (name (pt 230 0) (rot 0) (just MIDDLE LEFT) (visible true))
+    (number (pt 140 20) (rot 0) (just BOTTOM RIGHT) (visible true)))
+  )
+  (symbol "PIN"
+   (units THOU)
+   (origin (pt 0 0))
+   (graphic
+    (stroke 10)
+    (path (pt 0 0) (pt 200 0))))
+  (symbol "PINSHORT"
+   (units THOU)
+   (origin (pt 0 0))
+   (graphic
+    (stroke 10)
+    (path (pt 0 0) (pt 100 0))))
+  (package "750312504"
+   (units MM)
+   (layer TASM
+    (graphic
+     (stroke 0.254)
+     (path
+      (closed true)
+      (pt -6.73 -6.73)
+      (pt 6.73 -6.73)
+      (pt 6.73 6.73)
+      (pt -6.73 6.73)
+      (pt -6.73 -6.73))))
+   (layer TSLK
+    (graphic
+     (stroke 0.1)
+     (path
+      (closed true)
+      (pt -6.73 -6.73)
+      (pt 6.73 -6.73)
+      (pt 6.73 6.73)
+      (pt -6.73 6.73)
+      (pt -6.73 -6.73))))
+   (layer OCCA
+    (graphic
+     (stroke 0.1)
+     (path
+      (closed true)
+      (pt -10.355 -7.73)
+      (pt 9.815 -7.73)
+      (pt 9.815 7.73)
+      (pt -10.355 7.73)
+      (pt -10.355 -7.73))))
+   (layer TSLK
+    (graphic
+     (stroke 0.04400000000000048)
+     (path
+      (closed true)
+      (pt -9.355 -4.993)
+      (arc (pt -9.355 -4.993) (pt -9.355 -4.971) (pt -9.311 -5.015) (start 180.0) (sweep 180.0))
+      (pt -9.311 -4.993)
+      (arc (pt -9.311 -4.993) (pt -9.355 -4.971) (pt -9.311 -5.015) (start 180.0) (sweep .0))
+      (pt -9.355 -4.993))))
+   (leg 1 (pt -8.180 -4.960) (padstack 0))
+   (leg 2 (pt -8.180 -2.480) (padstack 0))
+   (leg 4 (pt -8.180 2.480) (padstack 0))
+   (leg 5 (pt -8.180 4.960) (padstack 0))
+   (leg 6 (pt 8.180 4.960) (padstack 0))
+   (leg 7 (pt 8.180 2.480) (padstack 0))
+   (leg 9 (pt 8.180 -2.480) (padstack 0))
+   (leg 10 (pt 8.180 -4.960) (padstack 0))
+   (padstack 0
+    (plated false)
+    (pad (layer TCOP) (rectf 0.860 1.270 0 0 0.000))
+   )
+   (model "750312504.stp"
+    (euler 90 0 0)
+    (offset 0 0 0)
+   )
+  )
+ )
+)

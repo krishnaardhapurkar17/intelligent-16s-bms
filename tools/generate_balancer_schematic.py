@@ -20,7 +20,7 @@ LTC_PIN_NAMES = {
     30:"C3", 31:"I4P", 32:"G4P", 33:"C4", 34:"I5P", 35:"G5P",
     36:"C5", 37:"I6P", 38:"G6P", 39:"C6", 40:"BOOST+",
     41:"BOOST-", 42:"BOOST", 43:"A0", 44:"A1", 45:"A2",
-    46:"A3", 47:"A4", 48:"VREG", 49:"EPAD_V-", 50:"NC",
+    46:"A3", 47:"A4", 48:"VREG", 49:"EPAD_V-",
 }
 
 ISO_PIN_NAMES = {
@@ -40,6 +40,11 @@ def add_custom_symbol(sheet, source_lib, libid, ref, value, x, y, nets,
         new_name = libid.split(":", 1)[1]
         for child in g.children(custom, "symbol"):
             child[1] = g.atom(json.loads(child[1]).replace(old_name, new_name))
+            if libid == "ADI:LTC3300-2":
+                for pin in list(g.children(child, "pin")):
+                    number = json.loads(g.children(pin, "number")[0][1])
+                    if number == "50":
+                        child.remove(pin)
         for node in g.walk(custom):
             if node and node[0] == "pin":
                 number = int(json.loads(g.children(node, "number")[0][1]))
@@ -196,7 +201,7 @@ def add_wurth_transformer(sheet, ref, x, y, nets):
         sheet.libdefs[libid] = custom
     sheet.add_symbol(
         libid, ref, "WE-FLYLT 750312504", x, y,
-        "Transformer_SMD:Pulse_PA1323NL",
+        "Custom:750312504",
         nets=nets)
     instance = sheet.objects[-1]
     for item in instance:

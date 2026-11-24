@@ -6,42 +6,46 @@
     "logical_cpu_count": 32
   },
   "memory": {
-    "working_set_before_mb": 28.890625,
-    "working_set_after_mb": 76.56640625,
-    "python_traced_current_mb": 12.540421485900879,
-    "python_traced_peak_mb": 13.095494270324707
+    "working_set_before_mb": 28.67578125,
+    "working_set_after_mb": 76.79296875,
+    "python_traced_current_mb": 12.54040241241455,
+    "python_traced_peak_mb": 13.09550952911377
   },
   "portable_model_benchmarks": [
     {
       "name": "NMC/NMC-LCO SOH portable ensemble",
       "repetitions": 1000,
-      "median_ms": 0.78905,
-      "p95_ms": 1.5328,
-      "max_ms": 5.451
+      "median_ms": 0.79415,
+      "p95_ms": 1.0830199999999999,
+      "max_ms": 2.5265
     },
     {
       "name": "NMC/NMC-LCO RUL portable ensemble",
       "repetitions": 1000,
-      "median_ms": 1.3292,
-      "p95_ms": 1.7903249999999997,
-      "max_ms": 2.5691
+      "median_ms": 1.3585500000000001,
+      "p95_ms": 1.59785,
+      "max_ms": 2.6626
     },
     {
       "name": "LFP SOH portable forest",
       "repetitions": 1000,
-      "median_ms": 0.18035,
-      "p95_ms": 0.3698899999999998,
-      "max_ms": 0.7413
+      "median_ms": 0.1586,
+      "p95_ms": 0.246705,
+      "max_ms": 0.4918
     },
     {
       "name": "LFP RUL portable forest",
       "repetitions": 1000,
-      "median_ms": 1.25345,
-      "p95_ms": 1.56795,
-      "max_ms": 2.1705
+      "median_ms": 0.33704999999999996,
+      "p95_ms": 0.46102499999999985,
+      "max_ms": 0.8036
     }
   ],
   "soc_cnn_lstm": {
+    "available": false,
+    "reason": "TensorFlow not installed"
+  },
+  "lfp_soc_tensorflow": {
     "available": false,
     "reason": "TensorFlow not installed"
   },

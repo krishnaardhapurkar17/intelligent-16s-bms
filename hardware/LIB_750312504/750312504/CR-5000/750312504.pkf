@@ -1,0 +1,10 @@
+(unit MM)
+
+(package "750312504"
+    (type UNDEF)
+    (uver 2)
+    (mountForm default
+        (footprintRef "750312504")
+        (spec "default")
+    )
+)

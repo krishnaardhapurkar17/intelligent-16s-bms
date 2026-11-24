@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Industry-Grade 16S BMS Digital Twin & Virtual Demonstration Platform</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Bar -->
+        <header class="top-navbar">
+            <div class="brand-section">
+                <div class="brand-logo-icon">16S</div>
+                <div class="brand-title-group">
+                    <h1>INDUSTRY-GRADE 16S BMS DIGITAL TWIN</h1>
+                    <div class="brand-subtitle">Virtual Hardware-in-the-Loop & Algorithm Verification Platform</div>
+                </div>
+            </div>
+
+            <!-- Real-Time Top Telemetry Strip -->
+            <div class="top-telemetry-strip">
+                <span class="status-badge state-open" id="nav-system-state">OPEN</span>
+                <span class="status-badge mode-park" id="nav-operating-mode">PARK</span>
+                <span class="status-badge sos-normal" id="nav-sos-state">SOS: NORMAL</span>
+                <span class="status-pill pill-green" id="nav-bms-permit">BMS_PERMIT: HIGH</span>
+            </div>
+
+            <!-- Top Execution Controls -->
+            <div class="top-controls">
+                <button class="btn btn-secondary" id="btn-sim-play-pause">Pause</button>
+                <button class="btn btn-secondary" id="btn-sim-reset">Reset</button>
+                <button class="btn btn-primary" id="btn-export-csv">Export CSV</button>
+                <button class="btn btn-danger" id="btn-emergency-stop">E-STOP</button>
+            </div>
+        </header>
+
+        <!-- Secondary Subnavigation Tabs (16 Dedicated Subsystems) -->
+        <nav class="subnav-tabs">
+            <a class="nav-item active" data-tab="tab-overview">Overview</a>
+            <a class="nav-item" data-tab="tab-architecture">System Architecture</a>
+            <a class="nav-item" data-tab="tab-cells">16-Cell Rack</a>
+            <a class="nav-item" data-tab="tab-pack">Battery Pack</a>
+            <a class="nav-item" data-tab="tab-cmu">CMU (AFE)</a>
+            <a class="nav-item" data-tab="tab-pmu">PMU (Power)</a>
+            <a class="nav-item" data-tab="tab-bmu">BMU (Supervisory)</a>
+            <a class="nav-item" data-tab="tab-bdu">BDU (Contactors)</a>
+            <a class="nav-item" data-tab="tab-fault-injection">Fault Injection</a>
+            <a class="nav-item" data-tab="tab-protection">Protection Matrix</a>
+            <a class="nav-item" data-tab="tab-balancing">Cell Balancing</a>
+            <a class="nav-item" data-tab="tab-estimation">State Estimation</a>
+            <a class="nav-item" data-tab="tab-ai">AI Intelligence</a>
+            <a class="nav-item" data-tab="tab-can">CAN Communication</a>
+            <a class="nav-item" data-tab="tab-analytics">Analytics & Logs</a>
+            <a class="nav-item" data-tab="tab-examination" style="color: #c084fc; font-weight: 700;">Examination Mode</a>
+        </nav>
+
+        <!-- Scenario Live Status Banner -->
+        <div class="scenario-banner" id="scenario-banner">
+            <div class="scenario-info">
+                <span class="status-badge" style="background: #4338ca; color: #fff;">LIVE SCENARIO</span>
+                <span class="scenario-title" id="scenario-active-title">Scenario 1: Normal Operation</span>
+                <span class="scenario-step" id="scenario-active-step">Initializing baseline telemetry...</span>
+            </div>
+            <button class="btn btn-secondary text-xs" id="btn-stop-scenario">Stop Scenario</button>
+        </div>
+
+        <!-- Main Dashboard Viewport -->
+        <main class="dashboard-content">
+
+            <!-- ============================================================ -->
+            <!-- TAB 1: OVERVIEW (MASTER DASHBOARD) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane active" id="tab-overview">
+                <!-- Master KPI Grid -->
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Pack Voltage</div>
+                        <div class="kpi-value" id="kpi-pack-voltage">53.1 V</div>
+                        <div class="text-xs text-slate-400 mt-1">16S LFP (40.0V - 58.4V)</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Pack Current</div>
+                        <div class="kpi-value" id="kpi-pack-current">0.0 A</div>
+                        <div class="text-xs text-slate-400 mt-1">Kelvin Shunt SRP/SRN</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Pack Power</div>
+                        <div class="kpi-value" id="kpi-pack-power">0.00 kW</div>
+                        <div class="text-xs text-slate-400 mt-1">P = V_pack &times; I_pack</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">State of Charge</div>
+                        <div class="kpi-value" id="kpi-soc">85.0%</div>
+                        <div class="kpi-bar-track">
+                            <div class="kpi-bar-fill bg-soc" id="bar-soc-fill" style="width: 85%;"></div>
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">State of Health</div>
+                        <div class="kpi-value" id="kpi-soh">97.8%</div>
+                        <div class="kpi-bar-track">
+                            <div class="kpi-bar-fill bg-soh" id="bar-soh-fill" style="width: 97.8%;"></div>
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Usable Energy</div>
+                        <div class="kpi-value" id="kpi-energy">4.35 kWh</div>
+                        <div class="text-xs text-slate-400 mt-1">5.12 kWh Nominal</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Remaining Life</div>
+                        <div class="kpi-value" id="kpi-rul">2,450 cyc</div>
+                        <div class="text-xs text-slate-400 mt-1">UConn LFP Forest</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Cell Spread (&Delta;V)</div>
+                        <div class="kpi-value" id="kpi-cell-delta">12.4 mV</div>
+                        <div class="text-xs text-slate-400 mt-1">Avg: <span id="kpi-cell-avg">3.320 V</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Max Temperature</div>
+                        <div class="kpi-value" id="kpi-pack-temp">26.2 °C</div>
+                        <div class="text-xs text-slate-400 mt-1">Stack TS1/TS2/TS3</div>
+                    </div>
+                </div>
+
+                <!-- Operating Mode Controls & BDU State Quick View -->
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <span>OPERATING CONTROLLER & BDU SEQUENCING</span>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-secondary" data-bms-mode="PARK">PARK</button>
+                            <button class="btn btn-primary" data-bms-mode="DRIVE">DRIVE</button>
+                            <button class="btn btn-success" data-bms-mode="CHARGE">CHARGE</button>
+                            <button class="btn btn-warning" id="btn-request-recovery">Request Recovery</button>
+                            <button class="btn btn-secondary" id="btn-clear-all-faults">Clear Faults</button>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
+                        <div>
+                            <span class="text-slate-400">Current BDU State:</span>
+                            <span class="font-bold text-cyan-400 ml-1" id="bdu-state-label">OPEN</span>
+                            <span class="text-slate-400 ml-4">DC Bus Voltage:</span>
+                            <span class="font-mono font-bold text-emerald-400 ml-1" id="bdu-bus-voltage">0.0 V</span>
+                            <span class="text-slate-400 ml-4">Differential &Delta;V:</span>
+                            <span class="font-mono font-bold text-amber-400 ml-1" id="bdu-delta-v">53.12 V</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400">Precharge Timer:</span>
+                            <span class="font-mono text-slate-200 ml-1" id="bdu-precharge-elapsed">0.00 s / 5.0 s</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two-Column Section: Real-Time Charts & Live Event Timeline -->
+                <div class="dashboard-grid-2col">
+                    <div>
+                        <div class="bms-panel">
+                            <div class="panel-header">
+                                <div class="panel-title">ELECTRICAL TELEMETRY (PACK & DC BUS VOLTAGE)</div>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="chart-pack-electrical"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bms-panel">
+                            <div class="panel-header">
+                                <div class="panel-title">PACK CURRENT DYNAMICS (KELVIN SHUNT SRP/SRN)</div>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="chart-pack-current"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="bms-panel">
+                            <div class="panel-header">
+                                <div class="panel-title">CHRONOLOGICAL EVENT & FAULT LOG</div>
+                                <span class="text-xs text-slate-400">Tamper-Evident SHA-256 Chained</span>
+                            </div>
+                            <div class="timeline-feed" id="timeline-feed-container">
+                                <!-- Populated dynamically by UI Controller -->
+                            </div>
+                        </div>
+
+                        <div class="bms-panel">
+                            <div class="panel-header">
+                                <div class="panel-title">ACTIVE CELL BALANCING TRANSFER FLUX</div>
+                                <span class="status-pill pill-green" id="bal-status">IDLE</span>
+                            </div>
+                            <div id="active-transfer-details" style="padding: 10px 0;">
+                                <span class="text-slate-400 text-xs">Balancing Idle - Cell voltages within 15 mV start tolerance window.</span>
+                            </div>
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">
+                                Total Balanced Energy: <span id="bal-total-energy" class="text-slate-200 font-mono">0.000 Wh</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 2: SYSTEM ARCHITECTURE (INTERACTIVE BLOCK DIAGRAM) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-architecture">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">INTERACTIVE BMS ARCHITECTURAL SIGNAL & POWER FLOW</div>
+                        <span class="text-xs text-cyan-400">Click any block to inspect connected schematics, pins, and dependencies</span>
+                    </div>
+                    <div class="arch-diagram-flow">
+                        <div class="arch-block" data-arch-block="pack">
+                            <div class="arch-block-icon">&#128267;</div>
+                            <div class="arch-block-name">16S Battery Pack</div>
+                            <div class="arch-block-sub">EVE LF100LA 100Ah</div>
+                        </div>
+                        <div class="arch-arrow">&rarr;</div>
+                        <div class="arch-block" data-arch-block="cmu">
+                            <div class="arch-block-icon">&#128394;</div>
+                            <div class="arch-block-name">CMU (AFE Layer)</div>
+                            <div class="arch-block-sub">TI BQ76952 &bull; VC0-16</div>
+                        </div>
+                        <div class="arch-arrow">&rarr;</div>
+                        <div class="arch-block" data-arch-block="pmu">
+                            <div class="arch-block-icon">&#9889;</div>
+                            <div class="arch-block-name">PMU (Power Layer)</div>
+                            <div class="arch-block-sub">Kelvin Shunt &bull; 100A</div>
+                        </div>
+                        <div class="arch-arrow">&rarr;</div>
+                        <div class="arch-block" data-arch-block="bmu">
+                            <div class="arch-block-icon">&#128187;</div>
+                            <div class="arch-block-name">BMU (Supervisory)</div>
+                            <div class="arch-block-sub">ESP32-S3 &bull; CAN &bull; AI</div>
+                        </div>
+                        <div class="arch-arrow">&rarr;</div>
+                        <div class="arch-block" data-arch-block="bdu">
+                            <div class="arch-block-icon">&#9881;</div>
+                            <div class="arch-block-name">BDU (Disconnect)</div>
+                            <div class="arch-block-sub">Main+, Main-, Precharge</div>
+                        </div>
+                        <div class="arch-arrow">&rarr;</div>
+                        <div class="arch-block" data-arch-block="load">
+                            <div class="arch-block-icon">&#128663;</div>
+                            <div class="arch-block-name">Inverter / Load</div>
+                            <div class="arch-block-sub">Traction Motor &bull; OBC</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">ARCHITECTURAL SUBSYSTEM BREAKDOWN</div>
+                        </div>
+                        <table class="bms-table">
+                            <thead>
+                                <tr>
+                                    <th>Subsystem</th>
+                                    <th>Primary Hardware</th>
+                                    <th>Interface</th>
+                                    <th>Authority</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="font-bold text-slate-200">CMU</td>
+                                    <td>TI BQ76952 16S AFE</td>
+                                    <td>Molex Micro-Fit 18-Pin J1</td>
+                                    <td>Voltage / Temp Measurement & Hardware Alert</td>
+                                </tr>
+                                <tr>
+                                    <td class="font-bold text-slate-200">PMU</td>
+                                    <td>Kelvin Shunt Resistor</td>
+                                    <td>Differential SRP/SRN Pair</td>
+                                    <td>Current Gating & Instantaneous OCD/OCC</td>
+                                </tr>
+                                <tr>
+                                    <td class="font-bold text-slate-200">BMU</td>
+                                    <td>Espressif ESP32-S3-WROOM-1</td>
+                                    <td>Isolated SPI, I2C, TWAI CAN</td>
+                                    <td>Supervisory State & Contactor Enable</td>
+                                </tr>
+                                <tr>
+                                    <td class="font-bold text-slate-200">BDU</td>
+                                    <td>TPS1H200A-Q1 High-Side Drivers</td>
+                                    <td>12V Coils & Aux Feedbacks</td>
+                                    <td>Galvanic High-Voltage Isolation</td>
+                                </tr>
+                                <tr>
+                                    <td class="font-bold text-slate-200">Active Balancer</td>
+                                    <td>3x LTC3300-2 + 16x Wurth 750312504</td>
+                                    <td>Balance Harness J30 + Isolated SPI</td>
+                                    <td>Deferred from Build / Behavioral Simulation</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">HARDWARE INTERLOCK & SAFETY GATING</div>
+                        </div>
+                        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+                            <p><strong>1. Hardware AND Gate Inhibit:</strong> Contactor coil drive signals require simultaneous assertion of software command AND hardwired <code class="text-cyan-400">BMS_PERMIT</code> from BQ76952.</p>
+                            <p class="mt-2"><strong>2. Hardware Watchdog:</strong> The MCU must continuously toggle an active heartbeat. Missing heartbeat drops permit in < 50 ms.</p>
+                            <p class="mt-2"><strong>3. Fail-Safe Contactor Default:</strong> Loss of 12V auxiliary power de-energizes all coil outputs to OPEN via hardware pull-down resistors.</p>
+                            <p class="mt-2"><strong>4. Grounded USB Boundary:</strong> USB ground shares pack-referenced VSS; grounded USB service prohibited during live pack connection.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 3: 16-CELL RACK MONITORING -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-cells">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">INDIVIDUAL 16-CELL SERIES STRING (CLICK ANY CELL TO INSPECT)</div>
+                        <div style="font-size: 11px; color: var(--text-muted);">
+                            Series Chain: VC0 (GND) &rarr; VC16 (PACK+)
+                        </div>
+                    </div>
+                    <div class="cell-rack-grid" id="cell-rack-container">
+                        <!-- 16 Cell Cards populated dynamically -->
+                    </div>
+                </div>
+
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">CELL VOLTAGE SPREAD & ENVELOPE (MIN, AVG, MAX)</div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="chart-cell-spectrum"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 4: BATTERY PACK DEEP DIVE -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-pack">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">EVE LF100LA 16S1P PACK SPECIFICATIONS</div>
+                        </div>
+                        <table class="bms-table">
+                            <tbody>
+                                <tr><td class="text-slate-400">Manufacturer & Model</td><td class="font-bold text-slate-200">EVE Energy LF100LA Version A</td></tr>
+                                <tr><td class="text-slate-400">Cell Chemistry</td><td class="font-bold text-slate-200">Lithium Iron Phosphate (LFP / Graphite)</td></tr>
+                                <tr><td class="text-slate-400">Cell Nominal Voltage / Capacity</td><td class="font-bold text-slate-200">3.20 V / 100.0 Ah (320 Wh per cell)</td></tr>
+                                <tr><td class="text-slate-400">Pack Topology</td><td class="font-bold text-slate-200">16S1P (16 series cells, 1 parallel branch)</td></tr>
+                                <tr><td class="text-slate-400">Pack Nominal Voltage</td><td class="font-bold text-slate-200">51.2 V (16 &times; 3.20 V)</td></tr>
+                                <tr><td class="text-slate-400">Pack Operating Envelope</td><td class="font-bold text-slate-200">40.0 V (2.50V cutoff) to 58.4 V (3.65V charge limit)</td></tr>
+                                <tr><td class="text-slate-400">Total Nominal Energy</td><td class="font-bold text-slate-200">5.12 kWh</td></tr>
+                                <tr><td class="text-slate-400">Max Continuous Discharge</td><td class="font-bold text-slate-200">1.0 C (100.0 A)</td></tr>
+                                <tr><td class="text-slate-400">Pulse Discharge Rating</td><td class="font-bold text-slate-200">2.0 C (200.0 A for 30s)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">FIRST-ORDER THEVENIN EQUIVALENT CIRCUIT MODEL (ECM)</div>
+                        </div>
+                        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+                            <p><strong>Cell Voltage Equation:</strong></p>
+                            <p class="font-mono text-cyan-400 mt-1">V_cell,i(t) = OCV(SOC_i) - I_pack &times; R_0,i - V_p,i(t)</p>
+                            <p class="mt-2"><strong>Polarization Dynamic Differential Equation:</strong></p>
+                            <p class="font-mono text-cyan-400 mt-1">dV_p,i / dt = -V_p,i / (R_1 &times; C_1) + I_pack / C_1</p>
+                            <div class="mt-3 p-2 bg-slate-900 rounded border border-slate-800 text-xs font-mono text-slate-300">
+                                R_0 = 0.0005 &Omega; (0.5 m&Omega;) &bull; R_1 = 0.0002 &Omega; (0.2 m&Omega;) &bull; &tau; = 30.0 s
+                            </div>
+                            <p class="mt-2 text-xs text-slate-400">Source: <code class="text-slate-300">models/battery-parameters/lf100la_ecm_assumptions.json</code></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 5: CMU (CELL MONITORING UNIT & AFE) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-cmu">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">TI BQ76952 ANALOG FRONT END SUBSYSTEM</div>
+                        </div>
+                        <table class="bms-table">
+                            <tbody>
+                                <tr><td class="text-slate-400">Primary AFE IC</td><td class="font-bold text-slate-200">Texas Instruments BQ76952 (48-Pin TQFP)</td></tr>
+                                <tr><td class="text-slate-400">ADC Resolution</td><td class="font-bold text-slate-200">16-bit Delta-Sigma ADC (1 mV LSB resolution)</td></tr>
+                                <tr><td class="text-slate-400">Input Filter Network</td><td class="font-bold text-slate-200">16x Symmetric 100 &Omega; series + 220 nF differential caps</td></tr>
+                                <tr><td class="text-slate-400">Thermistor Channels</td><td class="font-bold text-slate-200">3x Cell Stack NTCs (TS1, TS2, TS3) + 1x MCU NTC</td></tr>
+                                <tr><td class="text-slate-400">Top-of-Stack Interface</td><td class="font-bold text-slate-200">BAT powered via VC16 diode; PACK pulled up via 10 k&Omega;</td></tr>
+                                <tr><td class="text-slate-400">Bottom-of-Stack Interface</td><td class="font-bold text-slate-200">LD grounded to VSS; 10 M&Omega; BREG leakage resistor</td></tr>
+                                <tr><td class="text-slate-400">Communication Interface</td><td class="font-bold text-slate-200">Isolated I2C / SPI with level shifting</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">CMU SENSOR GATING & DIAGNOSTIC HEALTH</div>
+                        </div>
+                        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+                            <p><strong>Wire Break Detection:</strong> A periodic current pull-down test on VC taps identifies open harness wires or fractured pins.</p>
+                            <p class="mt-2"><strong>ADC Plausibility Gating:</strong> Values outside 1.50V - 4.20V are flagged invalid immediately.</p>
+                            <p class="mt-2"><strong>Thermal Zone Mapping:</strong></p>
+                            <ul style="margin-left: 20px; font-size: 12px; margin-top: 4px;">
+                                <li><strong>TS1:</strong> Cells 1-5 (Stack Negative Sector)</li>
+                                <li><strong>TS2:</strong> Cells 6-11 (Stack Center Core Sector - Highest Heat)</li>
+                                <li><strong>TS3:</strong> Cells 12-16 (Stack Positive Sector)</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 6: PMU (POWER MANAGEMENT UNIT) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-pmu">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">POWER MANAGEMENT UNIT & SHUNT SPECIFICATIONS</div>
+                        </div>
+                        <table class="bms-table">
+                            <tbody>
+                                <tr><td class="text-slate-400">Current Sensing Method</td><td class="font-bold text-slate-200">External Kelvin Shunt (Differential SRP/SRN)</td></tr>
+                                <tr><td class="text-slate-400">Sense Input Filter</td><td class="font-bold text-slate-200">Matched 100 &Omega; series + 100 nF differential capacitor</td></tr>
+                                <tr><td class="text-slate-400">Continuous Current Limit</td><td class="font-bold text-slate-200">100.0 A continuous</td></tr>
+                                <tr><td class="text-slate-400">Overcurrent Warning Level</td><td class="font-bold text-slate-200">90.0 A (90% of continuous rating)</td></tr>
+                                <tr><td class="text-slate-400">Maximum Sensor Range</td><td class="font-bold text-slate-200">200.0 A (ADC saturation boundary)</td></tr>
+                                <tr><td class="text-slate-400">Coulomb Counting Mode</td><td class="font-bold text-slate-200">Trapezoidal Numerical Integration</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">PMU QUALITY GATE & BIAS DIAGNOSTICS</div>
+                        </div>
+                        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+                            <p><strong>Sensor Saturation Check:</strong> Currents exceeding 200A flag PMU quality as <code class="text-amber-400">INVALID</code>.</p>
+                            <p class="mt-2"><strong>Coulomb Counting Validity:</strong> Coulomb counting is automatically suspended if the current sensor is saturated, unavailable, or stale (> 2.0s age).</p>
+                            <p class="mt-2"><strong>Constant Bias Limitation:</strong> Single-channel current sensing cannot detect minor constant sensor bias; redundant sensor cross-checking is documented as a boundary limit.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 7: BMU (BATTERY MANAGEMENT SUPERVISORY UNIT) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-bmu">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">BMU SUPERVISORY ARCHITECTURE (ESP32-S3)</div>
+                        </div>
+                        <table class="bms-table">
+                            <tbody>
+                                <tr><td class="text-slate-400">Microcontroller Core</td><td class="font-bold text-slate-200">Espressif ESP32-S3-WROOM-1 (Xtensa LX7, 240 MHz)</td></tr>
+                                <tr><td class="text-slate-400">Memory Allocation</td><td class="font-bold text-slate-200">512 KB SRAM, 8 MB Quad-SPI Flash</td></tr>
+                                <tr><td class="text-slate-400">Supervisory Responsibilities</td><td class="font-bold text-slate-200">State machine, contactor coordination, thermal control, AI dispatch</td></tr>
+                                <tr><td class="text-slate-400">CAN Controller</td><td class="font-bold text-slate-200">Integrated TWAI (Classic CAN 2.0B at 500 kbit/s)</td></tr>
+                                <tr><td class="text-slate-400">Galvanic Isolation</td><td class="font-bold text-slate-200">TI ISO1042 (5000 V_RMS isolation barrier)</td></tr>
+                                <tr><td class="text-slate-400">Hardware Watchdog</td><td class="font-bold text-slate-200">Independent windowed watchdog requiring periodic strobe</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">THERMAL MANAGEMENT UNIT (TMU) 4-ZONE LOGIC</div>
+                        </div>
+                        <table class="bms-table">
+                            <thead>
+                                <tr><th>Zone</th><th>Temperature Range</th><th>System Response</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td class="text-emerald-400 font-bold">NORMAL</td><td>10.0°C to 45.0°C</td><td>Full power allowed; active balancing enabled</td></tr>
+                                <tr><td class="text-amber-400 font-bold">WARNING</td><td>45.0°C to 65.0°C</td><td>Balancing suspended; 0.5x SOP power derating</td></tr>
+                                <tr><td class="text-red-400 font-bold">CRITICAL</td><td>&ge; 65.0°C</td><td>Immediate BDU trip; contactors OPEN</td></tr>
+                                <tr><td class="text-cyan-400 font-bold">COLD</td><td>&le; 0.0°C</td><td>Charge inhibited (prevents lithium plating)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 8: BDU (BATTERY DISCONNECT UNIT & PRECHARGE SCHEMATIC) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-bdu">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">HIGH-VOLTAGE TRACTION CONTACTOR & PRECHARGE SCHEMATIC</div>
+                        <span class="status-badge state-open" id="bdu-schematic-badge">STATE: OPEN</span>
+                    </div>
+
+                    <div class="bdu-schematic-box">
+                        <div class="contactor-diagram">
+                            <div class="contactor-switch-widget contactor-open" id="contactor-main-pos">
+                                <div class="switch-label">MAIN POSITIVE (MAIN+)</div>
+                                <div class="switch-graphic">
+                                    <div class="contact-arm"></div>
+                                </div>
+                                <div class="switch-state">OPEN</div>
+                                <div class="text-xs text-slate-400 mt-1">12V High-Side Driver</div>
+                            </div>
+
+                            <div style="font-size: 24px; color: #475569;">&bull;&bull;&bull;</div>
+
+                            <div class="contactor-switch-widget contactor-open" id="contactor-precharge">
+                                <div class="switch-label">PRECHARGE (PRE)</div>
+                                <div class="switch-graphic">
+                                    <div class="contact-arm"></div>
+                                </div>
+                                <div class="switch-state">OPEN</div>
+                                <div class="text-xs text-slate-400 mt-1">100 &Omega; Resistor Series</div>
+                            </div>
+
+                            <div style="font-size: 24px; color: #475569;">&bull;&bull;&bull;</div>
+
+                            <div class="contactor-switch-widget contactor-open" id="contactor-main-neg">
+                                <div class="switch-label">MAIN NEGATIVE (MAIN-)</div>
+                                <div class="switch-graphic">
+                                    <div class="contact-arm"></div>
+                                </div>
+                                <div class="switch-state">OPEN</div>
+                                <div class="text-xs text-slate-400 mt-1">Return Path Contactor</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-grid-3col">
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                            <div class="text-xs text-slate-400 uppercase font-bold">Precharge Physics</div>
+                            <div class="font-mono text-cyan-400 text-xs mt-1">V_bus(t) = V_pack &times; (1 - e^(-t / &tau;))</div>
+                            <div class="text-xs text-slate-300 mt-2">R_pre = 100 &Omega;, C_load = 2 mF, &tau; = 0.20 s</div>
+                        </div>
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                            <div class="text-xs text-slate-400 uppercase font-bold">Precharge Window & Delta V</div>
+                            <div class="text-xs text-slate-300 mt-1">Required: |V_pack - V_bus| &le; 2.0 V within 5.0 s</div>
+                            <div class="font-mono text-emerald-400 text-xs mt-1">Timeout Action: BDU FAULT & Lockout</div>
+                        </div>
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                            <div class="text-xs text-slate-400 uppercase font-bold">Hardware Fault Inhibit</div>
+                            <div class="text-xs text-slate-300 mt-1">Coil enables gated through hardware AND gate with BQ76952 ALERT permit.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 9: FAULT INJECTION ENGINE (CENTERPIECE DEMO FEATURE) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-fault-injection">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">INTERACTIVE FAULT INJECTION ENGINE</div>
+                        <span class="text-xs text-amber-400">Examiner Fault Injection Console</span>
+                    </div>
+
+                    <p class="text-sm text-slate-300 mb-4">
+                        Select an engineering fault condition below to inject it into the live simulation engine.
+                        Observe the entire response chain: 
+                        <span class="font-bold text-cyan-400">INJECTION &rarr; DETECTION &rarr; CLASSIFICATION &rarr; PROTECTION DECISION &rarr; BDU ACTION &rarr; EVENT LOGGING</span>.
+                    </p>
+
+                    <div class="dashboard-grid-3col">
+                        <!-- Cell-Level Faults -->
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-amber-400 text-sm mb-3">CELL-LEVEL ABNORMALITIES</div>
+                            <div style="display: flex; flex-direction: column; gap: 8px;">
+                                <button class="btn btn-danger text-xs" data-fault-inject="CELL_OVERVOLTAGE" data-fault-cell="7">Inject Cell 7 Overvoltage (3.82V > 3.60V)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="CELL_UNDERVOLTAGE" data-fault-cell="4">Inject Cell 4 Undervoltage (1.88V < 2.00V)</button>
+                                <button class="btn btn-warning text-xs" data-fault-inject="CELL_IMBALANCE" data-fault-cell="9">Inject Cell 9 Voltage Imbalance (+8% SOC)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="CELL_DISCONNECT" data-fault-cell="12">Inject Cell 12 Sense Wire Disconnect (NaN)</button>
+                            </div>
+                        </div>
+
+                        <!-- Electrical & Thermal Faults -->
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-red-400 text-sm mb-3">CURRENT & THERMAL FAULTS</div>
+                            <div style="display: flex; flex-direction: column; gap: 8px;">
+                                <button class="btn btn-danger text-xs" data-fault-inject="OVERCURRENT_DISCHARGE">Inject Discharge Overcurrent (145A > 100A)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="OVERCURRENT_CHARGE">Inject Charge Overcurrent (-75A > -50A)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="SHORT_CIRCUIT">Inject Bus Short Circuit (350A Instant Trip)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="OVERTEMPERATURE" data-fault-cell="8">Inject Cell 8 Thermal Runaway (72.5°C > 65°C)</button>
+                            </div>
+                        </div>
+
+                        <!-- BDU, CAN & Insulation Faults -->
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-purple-400 text-sm mb-3">BDU, CAN & ISOLATION FAULTS</div>
+                            <div style="display: flex; flex-direction: column; gap: 8px;">
+                                <button class="btn btn-danger text-xs" data-fault-inject="PRECHARGE_TIMEOUT">Inject Precharge Resistor Open / Timeout</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="CONTACTOR_STUCK_OPEN">Inject Main+ Contactor Stuck Open</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="CAN_COMMUNICATION_LOSS">Inject Isolated CAN Bus Failure (Loss of Sync)</button>
+                                <button class="btn btn-danger text-xs" data-fault-inject="INSULATION_FAULT">Inject Chassis Insulation Fault (85 k&Omega; < 250 k&Omega;)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 16px; display: flex; gap: 10px;">
+                        <button class="btn btn-success" id="btn-clear-all-faults-2" onclick="window.BMSApp.engine.clearAllFaults();">Restore Normal Operation & Clear Faults</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 10: PROTECTION & DIAGNOSTICS MATRIX -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-protection">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">BMS PROTECTION MATRIX & THRESHOLD SPECIFICATIONS</div>
+                    </div>
+                    <table class="bms-table">
+                        <thead>
+                            <tr>
+                                <th>Fault Description</th>
+                                <th>Sensor Source</th>
+                                <th>Configured Threshold</th>
+                                <th>Classification</th>
+                                <th>Protection Action</th>
+                                <th>Recovery Requirement</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="font-bold text-slate-200">Cell Overvoltage (COV)</td>
+                                <td>VC0-VC16 AFE</td>
+                                <td>V_cell &ge; 3.60 V</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>De-assert BMS_PERMIT, Inhibit Charge, Open BDU</td>
+                                <td>V_cell &le; 3.45 V & Hold 2-Step Recovery</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Cell Undervoltage (CUV)</td>
+                                <td>VC0-VC16 AFE</td>
+                                <td>V_cell &le; 2.00 V</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Open BDU, Set Discharge SOP to 0 kW</td>
+                                <td>V_cell &ge; 2.50 V & Hold 2-Step Recovery</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Overcurrent Discharge (OCD)</td>
+                                <td>Kelvin Shunt SRP/SRN</td>
+                                <td>I_pack &ge; 100.0 A</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Open MAIN+ and MAIN- contactors</td>
+                                <td>I_pack < 5.0 A & Operator Reset</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Overcurrent Charge (OCC)</td>
+                                <td>Kelvin Shunt SRP/SRN</td>
+                                <td>I_pack &le; -50.0 A</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Inhibit Charge, Open BDU</td>
+                                <td>I_pack > -2.0 A & Reset</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Cell Overtemperature (COT)</td>
+                                <td>TS1, TS2, TS3 NTCs</td>
+                                <td>T_cell &ge; 65.0 °C</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Open BDU, Broadcast Thermal Warning</td>
+                                <td>T_cell &le; 55.0 °C</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Cell Voltage Imbalance</td>
+                                <td>CMU Delta V Filter</td>
+                                <td>&Delta;V &ge; 50.0 mV</td>
+                                <td class="text-amber-400 font-bold">WARNING</td>
+                                <td>Engage Active/Passive Balancing</td>
+                                <td>&Delta;V &le; 15.0 mV</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">Precharge Timeout</td>
+                                <td>V_pack vs V_bus Divider</td>
+                                <td>&Delta;V > 2.0 V after 5.0 s</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Open Precharge Contactor, Lockout Main+</td>
+                                <td>Precharge Circuit Inspection & Reset</td>
+                            </tr>
+                            <tr>
+                                <td class="font-bold text-slate-200">CAN Communication Loss</td>
+                                <td>TWAI Controller / ISO1042</td>
+                                <td>Missing Heartbeat > 2.0 s</td>
+                                <td class="text-red-400 font-bold">CRITICAL</td>
+                                <td>Transition to Safe State, De-energize Coils</td>
+                                <td>Restore CAN Heartbeat Frames</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 11: CELL BALANCING (ACTIVE VS PASSIVE STUDY) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-balancing">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">BALANCING ARCHITECTURE COMPARISON</div>
+                            <div style="display: flex; gap: 6px;">
+                                <button class="btn btn-secondary active" data-balancing-mode="ACTIVE">Active Flyback</button>
+                                <button class="btn btn-secondary" data-balancing-mode="PASSIVE">Passive Bleed</button>
+                                <button class="btn btn-secondary" data-balancing-mode="NONE">Disabled</button>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800 mb-3">
+                            <div class="font-bold text-slate-200 text-sm">Active Balancing (LTC3300-2 &bull; Deferred Baseline)</div>
+                            <p class="text-xs text-slate-300 mt-1">
+                                Transfers energy bidirectionally between selected cells and local sub-stacks via 1:1 flyback transformers. 
+                                High energy efficiency (92%), zero thermal localized hot-spots, 1.0 A transfer current.
+                            </p>
+                        </div>
+
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200 text-sm">Passive Bleed Balancing (TI BQ76952 &bull; Current Baseline)</div>
+                            <p class="text-xs text-slate-300 mt-1">
+                                Dissipates excess energy from highest cells as heat through internal 33 &Omega; bleed FETs. 
+                                Bleed current ~50 - 100 mA. Thermal interlock suspends balancing if cell temperature exceeds 45°C.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">VOLTAGE CONVERGENCE TRAJECTORY (&Delta;V mV)</div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="chart-balancing-convergence"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 12: STATE ESTIMATION (SOC, SOH, SOP, SOS, SOE, RUL) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-estimation">
+                <div class="dashboard-grid-2col">
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">DYNAMIC STATE OF POWER (SOP) ESTIMATOR</div>
+                        </div>
+                        <div class="dashboard-grid-2col mb-3">
+                            <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                                <div class="text-xs text-slate-400">Max Allowable Discharge</div>
+                                <div class="text-lg font-bold text-amber-400 mt-1" id="est-sop-disch-kw">51.20 kW</div>
+                                <div class="text-xs text-slate-400 font-mono" id="est-sop-disch-a">100.0 A limit</div>
+                            </div>
+                            <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                                <div class="text-xs text-slate-400">Max Allowable Charge</div>
+                                <div class="text-lg font-bold text-cyan-400 mt-1" id="est-sop-chg-kw">25.60 kW</div>
+                                <div class="text-xs text-slate-400 font-mono" id="est-sop-chg-a">50.0 A limit</div>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="chart-sop-power"></canvas>
+                        </div>
+                        <div class="mt-2 text-xs text-slate-400">
+                            Current Derating Factor: <span id="est-sop-derate" class="font-bold text-slate-200">100%</span> &bull; Status: <span id="est-sop-reason" class="text-emerald-400 font-bold">NORMAL</span>
+                        </div>
+                    </div>
+
+                    <div class="bms-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">MULTI-MODEL STATE OF CHARGE (SOC) FUSION</div>
+                        </div>
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800 mb-3">
+                            <div class="font-bold text-slate-200 text-sm">Seville 32700 LFP Machine Learning Stream</div>
+                            <div class="text-xs text-slate-300 mt-1">
+                                Random Forest + GBT Ensemble consuming rolling 10s voltage, dV/dt, and removed Ah.
+                            </div>
+                            <div class="mt-2 text-xs">
+                                <span class="text-slate-400">Estimated ML SOC:</span> <span id="est-ml-soc" class="font-mono text-cyan-400 font-bold">85.0%</span>
+                                <span class="text-slate-400 ml-3">Rolling dV/dt:</span> <span id="est-ml-dvdt" class="font-mono text-slate-200">0.00 mV/s</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200 text-sm">Coulomb Counting & OCV Fusion</div>
+                            <div class="text-xs text-slate-300 mt-1">
+                                Integrates pack current over time. Fuses with empirical 12-point OCV curve when current is low to correct for drift.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 13: AI INTELLIGENCE & PREDICTIVE MAINTENANCE -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-ai">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">VERIFIED BATTERY AI MODEL REPOSITORY</div>
+                        <span class="text-xs text-cyan-400">All models serialized with RESEARCH_ONLY advisory status</span>
+                    </div>
+
+                    <div class="dashboard-grid-3col">
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-cyan-400 text-sm">UConn LFP SOH Forest</div>
+                            <div class="text-xs text-slate-400 mt-1">64-Cell LFP/Graphite RPT holdout</div>
+                            <div class="mt-3 text-xs text-slate-300">
+                                <div><strong>Target:</strong> Capacity Retention (%)</div>
+                                <div><strong>Architecture:</strong> Random Forest (64 Trees)</div>
+                                <div><strong>Accuracy:</strong> 2.66% SOH MAE on unseen cells</div>
+                                <div><strong>Status:</strong> <span class="text-emerald-400 font-bold">ACTIVE_VERIFIED</span></div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-purple-400 text-sm">UConn LFP RUL Forest</div>
+                            <div class="text-xs text-slate-400 mt-1">Forecasts cycles to 80% EOL</div>
+                            <div class="mt-3 text-xs text-slate-300">
+                                <div><strong>Target:</strong> Remaining Cycles</div>
+                                <div><strong>Inputs:</strong> Cycles, SOH%, Fade rate</div>
+                                <div><strong>Accuracy:</strong> 564 cycles development MAE</div>
+                                <div><strong>Status:</strong> <span class="text-emerald-400 font-bold">ACTIVE_VERIFIED</span></div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-amber-400 text-sm">NMC 21700 CNN-LSTM (Ref)</div>
+                            <div class="text-xs text-slate-400 mt-1">LG INR 21700 benchmark</div>
+                            <div class="mt-3 text-xs text-slate-300">
+                                <div><strong>Target:</strong> High-rate SOC sequence</div>
+                                <div><strong>Holdout:</strong> NMC069 at 5°C (2.00% MAE)</div>
+                                <div><strong>Boundary:</strong> Blocked for LFP to prevent domain error</div>
+                                <div><strong>Status:</strong> <span class="text-slate-400 font-bold">CROSS_CHEMISTRY</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 14: CAN BUS COMMUNICATION MONITOR -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-can">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">500 kbit/s CLASSIC CAN BUS TRAFFIC ANALYZER</div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-secondary text-xs" id="btn-can-pause">Pause Monitor</button>
+                            <button class="btn btn-secondary text-xs" id="btn-can-clear">Clear Buffer</button>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 20px; font-size: 12px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                        <div>Bus Status: <span id="can-stat-status" class="font-bold text-emerald-400">OPERATIONAL</span></div>
+                        <div>Bus Load: <span id="can-stat-busload" class="font-bold text-cyan-400">28.5%</span></div>
+                        <div>TX Frames: <span id="can-stat-tx" class="font-mono text-slate-200">0</span></div>
+                        <div>RX Frames: <span id="can-stat-rx" class="font-mono text-slate-200">0</span></div>
+                        <div>Error Frames: <span id="can-stat-errors" class="font-mono text-red-400">0</span></div>
+                    </div>
+
+                    <table class="bms-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>CAN ID</th>
+                                <th>Message Name</th>
+                                <th>Sender Node</th>
+                                <th>Hex Payload (8 Bytes)</th>
+                                <th>Decoded Engineering Values</th>
+                            </tr>
+                        </thead>
+                        <tbody id="can-messages-tbody">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 15: ANALYTICS & LOGS -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-analytics">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">SIMULATION TELEMETRY ARCHIVE & EXPORT</div>
+                        <button class="btn btn-primary" onclick="window.BMSApp.exportTelemetryCSV();">Download Full Telemetry CSV</button>
+                    </div>
+                    <p class="text-sm text-slate-300">
+                        The central simulation engine records all 16 cell voltages, temperatures, pack currents, state variables, and fault flags.
+                        Download the full timestamped dataset for engineering examination presentation and MATLAB/Python plotting.
+                    </p>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TAB 16: GUIDED EXAMINATION MODE (11 PRECONFIGURED SCENARIOS) -->
+            <!-- ============================================================ -->
+            <div class="tab-pane" id="tab-examination">
+                <div class="bms-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">ACADEMIC ENGINEERING EXAMINATION DEMONSTRATIONS</div>
+                        <span class="text-xs text-purple-400">11 Preconfigured Automated Scenarios with Technical Explanations</span>
+                    </div>
+
+                    <div class="dashboard-grid-3col">
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 1: Normal Operation</div>
+                            <div class="text-xs text-slate-400 mt-1">Drive & Charge cycle, precharge sequence</div>
+                            <button class="btn btn-primary text-xs mt-3 w-full" data-scenario-start="SCENARIO_1">Run Scenario 1</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 2: Cell Overvoltage</div>
+                            <div class="text-xs text-slate-400 mt-1">Cell 7 rises to 3.82V, AFE alarm & trip</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_2">Run Scenario 2</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 3: Cell Undervoltage</div>
+                            <div class="text-xs text-slate-400 mt-1">Cell 4 drops to 1.88V, deep-discharge cutoff</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_3">Run Scenario 3</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 4: Pack Overcurrent</div>
+                            <div class="text-xs text-slate-400 mt-1">145A current spike, Kelvin shunt trip</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_4">Run Scenario 4</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 5: Thermal Overtemperature</div>
+                            <div class="text-xs text-slate-400 mt-1">Cell 8 thermal runaway (72.5°C), TMU trip</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_5">Run Scenario 5</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 6: Active Balancing</div>
+                            <div class="text-xs text-slate-400 mt-1">Cell 9 imbalance & energy transfer convergence</div>
+                            <button class="btn btn-purple text-xs mt-3 w-full" data-scenario-start="SCENARIO_6">Run Scenario 6</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 7: CAN Comm Loss</div>
+                            <div class="text-xs text-slate-400 mt-1">ISO1042 isolated link severed, safe state</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_7">Run Scenario 7</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 8: BDU Precharge Timeout</div>
+                            <div class="text-xs text-slate-400 mt-1">Open resistor, V_bus fails to rise, lockout</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_8">Run Scenario 8</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 9: AI Intelligence</div>
+                            <div class="text-xs text-slate-400 mt-1">UConn SOH & RUL decision tree execution</div>
+                            <button class="btn btn-primary text-xs mt-3 w-full" data-scenario-start="SCENARIO_9">Run Scenario 9</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 10: Multi-Fault Arbitrate</div>
+                            <div class="text-xs text-slate-400 mt-1">Simultaneous overvoltage + overtemperature</div>
+                            <button class="btn btn-danger text-xs mt-3 w-full" data-scenario-start="SCENARIO_10">Run Scenario 10</button>
+                        </div>
+                        <div class="p-4 bg-slate-900 rounded border border-slate-800">
+                            <div class="font-bold text-slate-200">Scenario 11: 2-Step Recovery</div>
+                            <div class="text-xs text-slate-400 mt-1">Hold recovery request across discrete cycles</div>
+                            <button class="btn btn-success text-xs mt-3 w-full" data-scenario-start="SCENARIO_11">Run Scenario 11</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Cell Detail Inspector Modal -->
+        <div class="modal-overlay" id="cell-detail-modal">
+            <div class="modal-dialog">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="modal-cell-title">Cell Detail Telemetry</h3>
+                    <button class="modal-close" onclick="window.BMSApp.closeCellDetailModal();">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <table class="bms-table mb-4">
+                        <tbody>
+                            <tr><td class="text-slate-400">Terminal Voltage</td><td class="font-mono font-bold text-cyan-400" id="modal-cell-voltage">3.320 V</td></tr>
+                            <tr><td class="text-slate-400">Cell Temperature</td><td class="font-mono font-bold text-slate-200" id="modal-cell-temp">25.0 °C</td></tr>
+                            <tr><td class="text-slate-400">State of Charge (SOC)</td><td class="font-mono font-bold text-emerald-400" id="modal-cell-soc">85.0%</td></tr>
+                            <tr><td class="text-slate-400">State of Health (SOH)</td><td class="font-mono font-bold text-emerald-400" id="modal-cell-soh">98.5%</td></tr>
+                            <tr><td class="text-slate-400">Ohmic Resistance (R0)</td><td class="font-mono text-slate-200" id="modal-cell-res">0.50 mOhm</td></tr>
+                            <tr><td class="text-slate-400">Voltage Deviation</td><td class="font-mono text-amber-400" id="modal-cell-delta">0.0 mV vs Pack Avg</td></tr>
+                            <tr><td class="text-slate-400">Balancing Status</td><td class="font-mono text-purple-400 font-bold" id="modal-cell-bal-status">IDLE</td></tr>
+                        </tbody>
+                    </table>
+
+                    <div class="font-bold text-xs text-slate-400 uppercase mb-2">Direct Fault Injection on this Cell:</div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-danger text-xs" id="btn-modal-inject-cov">Inject Overvoltage</button>
+                        <button class="btn btn-danger text-xs" id="btn-modal-inject-cuv">Inject Undervoltage</button>
+                        <button class="btn btn-danger text-xs" id="btn-modal-inject-cot">Inject Overtemp</button>
+                        <button class="btn btn-warning text-xs" id="btn-modal-inject-disc">Disconnect Tap</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Architecture Block Inspector Modal -->
+        <div class="modal-overlay" id="arch-detail-modal">
+            <div class="modal-dialog">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="modal-arch-title">Subsystem Architecture</h3>
+                    <button class="modal-close" onclick="window.BMSApp.closeArchitectureModal();">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-slate-300 mb-3" id="modal-arch-desc"></p>
+                    <table class="bms-table">
+                        <tbody>
+                            <tr><td class="text-slate-400" style="width: 30%;">Inputs</td><td class="text-slate-200" id="modal-arch-inputs"></td></tr>
+                            <tr><td class="text-slate-400">Outputs</td><td class="text-slate-200" id="modal-arch-outputs"></td></tr>
+                            <tr><td class="text-slate-400">Connected Hardware</td><td class="text-slate-200" id="modal-arch-components"></td></tr>
+                            <tr><td class="text-slate-400">Communication</td><td class="text-slate-200" id="modal-arch-comms"></td></tr>
+                            <tr><td class="text-slate-400">Fault Modes</td><td class="text-red-400" id="modal-arch-faults"></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Script Dependencies -->
+    <script src="js/simulation_engine.js"></script>
+    <script src="js/bms_ai_models.js"></script>
+    <script src="js/can_bus.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/scenarios.js"></script>
+    <script src="js/ui_controller.js"></script>
+</body>
+</html>

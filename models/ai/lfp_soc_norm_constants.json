@@ -1,0 +1,46 @@
+{
+  "voltage_v": {
+    "min": 2.491,
+    "max": 3.626
+  },
+  "temperature_c": {
+    "min": 23.079,
+    "max": 44.864
+  },
+  "dv_dt": {
+    "min": -0.1349999999999998,
+    "max": 0.14400000000000013
+  },
+  "v_rolling_mean_10": {
+    "min": 2.5123,
+    "max": 3.6259
+  },
+  "v_rolling_std_10": {
+    "min": 0.0,
+    "max": 0.08953832202532563
+  },
+  "t_elapsed_s": {
+    "min": 9.950000286102295,
+    "max": 28968.00099992752
+  },
+  "cap_removed_ah": {
+    "min": 0.0,
+    "max": 5.999
+  },
+  "features": [
+    "voltage_v",
+    "temperature_c",
+    "dv_dt",
+    "v_rolling_mean_10",
+    "v_rolling_std_10",
+    "t_elapsed_s",
+    "cap_removed_ah"
+  ],
+  "target": "soc",
+  "chemistry": "LFP",
+  "dataset": "Seville LFP discharge time-series",
+  "clamp": [
+    0.0,
+    1.0
+  ]
+}

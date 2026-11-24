@@ -68,10 +68,21 @@ def test_lfp_rpt_models_are_available_as_research_only_predictions():
     assert rul_estimate.evidence_status == "RESEARCH_ONLY"
 
 
-def test_soc_model_rejects_lfp_without_cell_held_out_evidence():
+def test_soc_model_rejects_unsupported_chemistry():
     estimator = BatteryAIEstimators()
     with pytest.raises(UnsupportedChemistryError):
-        estimator.predict_soc_window(np.zeros((30, 3)), chemistry="LFP")
+        estimator.predict_soc_window(np.zeros((30, 3)), chemistry="LTO")
+
+
+def test_lfp_soc_tensorflow_model_loads_and_predicts():
+    pytest.importorskip("tensorflow")
+    estimator = BatteryAIEstimators()
+    window = np.tile(np.asarray([3.25, -6.0, 28.0], dtype=np.float32), (30, 1))
+    estimate = estimator.predict_soc_window(window, chemistry="LFP")
+    assert 0.0 <= estimate.value <= 1.0
+    assert estimate.model_id == "SOC-LFP-MS-TCN-ATTN"
+    assert estimate.unit == "1"
+    assert "Sevilla" in estimate.training_domain
 
 
 def test_soc_lstm_loads_and_predicts_a_window():

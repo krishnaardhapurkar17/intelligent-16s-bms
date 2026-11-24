@@ -1534,24 +1534,6 @@
 						)
 					)
 				)
-				(pin passive line
-					(at 7.62 -30.48 180)
-					(length 3.81)
-					(name "NC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "50"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
 			)
 			(embedded_fonts no)
 		)
@@ -19563,7 +19545,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 516.89 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -19748,7 +19730,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 516.89 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -20444,9 +20426,6 @@
 		)
 		(pin "49"
 			(uuid "690642ed-a82d-48e2-bcfa-e955fe07c4c6")
-		)
-		(pin "50"
-			(uuid "7a58438c-bb12-447d-8269-963564068537")
 		)
 		(instances
 			(project "intelligent_16s_bms"
@@ -22035,7 +22014,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 157.48 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -22639,7 +22618,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 96.52 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -23938,7 +23917,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 276.86 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -24287,7 +24266,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 217.17 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -24469,7 +24448,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 157.48 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -24733,7 +24712,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 96.52 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -25317,9 +25296,6 @@
 		(pin "49"
 			(uuid "c6cbc672-f248-4665-a9b0-c6ff5b8e8bbb")
 		)
-		(pin "50"
-			(uuid "12960b01-d892-460b-a7fa-1ddbfbd28d38")
-		)
 		(instances
 			(project "intelligent_16s_bms"
 				(path "/8d31a641-7242-46f2-80eb-7c122b5a6e15/1ab048b2-e072-4f66-9966-62e228c2d62f"
@@ -25772,7 +25748,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 36.83 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -25957,7 +25933,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 336.55 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -26139,7 +26115,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 336.55 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -26669,9 +26645,6 @@
 		(pin "49"
 			(uuid "a6d72eb0-33cb-4118-a609-01b90d5dc6c5")
 		)
-		(pin "50"
-			(uuid "46975789-5c21-4584-835c-ebdcc682ff9e")
-		)
 		(instances
 			(project "intelligent_16s_bms"
 				(path "/8d31a641-7242-46f2-80eb-7c122b5a6e15/1ab048b2-e072-4f66-9966-62e228c2d62f"
@@ -26799,7 +26772,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 276.86 262.27 0)
 			(hide yes)
 			(show_name no)
@@ -27403,7 +27376,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 457.2 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -27667,7 +27640,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 397.51 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -28432,7 +28405,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 36.83 335.93 0)
 			(hide yes)
 			(show_name no)
@@ -29932,7 +29905,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Transformer_SMD:Pulse_PA1323NL"
+		(property "Footprint" "Custom:750312504"
 			(at 217.17 335.93 0)
 			(hide yes)
 			(show_name no)

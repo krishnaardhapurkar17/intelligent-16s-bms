@@ -1,7 +1,7 @@
 {
   "verification_id": "SIM-012",
   "scenario": "16S LFP robustness and disturbance testing",
-  "timestamp_utc": "2026-11-21T13:58:07.617196+00:00",
+  "timestamp_utc": "2026-11-24T12:43:00.611482+00:00",
   "python_version": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
   "numpy_version": "2.5.4",
   "random_seed": 2026,

@@ -1,0 +1,11 @@
+FILE_TYPE = MULTI_PHYS_TABLE;
+
+PART '750312504'
+CLASS = DISCRETE
+{========================================================================================}
+:"MANUFACTURER_NAME", "MANUFACTURER_PART_NUMBER"= "PART_NUMBER", "JEDEC_TYPE", "PACK_TYPE", "MOUSER_PART_NUMBER", "MOUSER_PRICE/STOCK", "ARROW_PART_NUMBER", "ARROW_PRICE/STOCK", "DESCRIPTION", "DATASHEET", "HEIGHT";
+{========================================================================================}
+ "Wurth Elektronik", "750312504" (!) = "", "750312504", "Other", "710-750312504", "https://www.mouser.co.uk/ProductDetail/Wurth-Elektronik/750312504?qs=J4sk5G6CMwZVyezgowrZZw%3D%3D", "", "", "WE-FB Flyback transformer for DC/DC Converter EP13 SMT: Ui = 2-5V: Uo1 = 20V/0.250A : f = 130-300kHz", "https://www.we-online.com/catalog/datasheet/750312504.pdf", "12.7 mm"
+END_PART
+
+END.
