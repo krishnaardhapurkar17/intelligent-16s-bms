@@ -1,253 +1,607 @@
+
 /**
- * Industry-Grade 16S BMS Digital Twin - CAN Communication Engine
- * ==============================================================
- * 
- * Implements an automotive-grade 500 kbit/s Classic CAN network monitor
- * reflecting the hardware design (ESP32-S3 TWAI + TI ISO1042DWRQ1 isolated transceiver).
- * 
- * Message Matrix:
- * - 0x100: BMS_Pack_Summary (10 Hz, 8 bytes)
- * - 0x101: BMS_Cell_Voltages_1_4 (10 Hz, 8 bytes)
- * - 0x102: BMS_Cell_Voltages_5_8 (10 Hz, 8 bytes)
- * - 0x103: BMS_Cell_Voltages_9_12 (10 Hz, 8 bytes)
- * - 0x104: BMS_Cell_Voltages_13_16 (10 Hz, 8 bytes)
- * - 0x105: BMS_Temperatures (10 Hz, 8 bytes)
- * - 0x106: BMS_Power_Limits_SOP (10 Hz, 8 bytes)
- * - 0x107: BMS_BDU_Contactors (10 Hz, 8 bytes)
- * - 0x108: BMS_Diagnostics_DTC (10 Hz, 8 bytes)
- * - 0x180: VCU_Heartbeat_Rx (Incoming supervisory command from Vehicle Control Unit)
+ * INTELLIGENT 16S BMS
+ * CAN Communication Monitor
+ *
+ * PASSIVE CAN MONITOR.
+ *
+ * NO SYNTHETIC CAN FRAMES.
+ * NO SIMULATED BUS LOAD.
+ * NO ASSUMED NODE AVAILABILITY.
+ * NO FABRICATED CAN DECODING.
+ *
+ * Data source:
+ *   - Actual CAN frames received from an external
+ *     hardware interface or backend adapter.
+ *
+ * Network:
+ *   - Classic CAN
+ *   - Nominal configured bitrate: 500 kbit/s
+ *
+ * CAN predictions and monitoring do not control
+ * physical BMS protection hardware.
  */
 
 class BMSCANBusMonitor {
-    constructor(engine) {
-        this.engine = engine;
-        this.baudRate = 500000; // 500 kbit/s
-        this.busLoadPercent = 28.4; // Realistic ~28% bus load at 10 Hz broadcast
-        this.busStatus = "OPERATIONAL"; // OPERATIONAL, BUS_OFF, ERROR_WARNING, ERROR_PASSIVE
+
+    constructor(engine, options = {}) {
+
+        this.engine = engine || null;
+
+        // Configured design bitrate, not a measured value.
+        this.baudRate = options.baudRate || 500000;
+
+        // Actual bus load is unavailable until supplied
+        // by the hardware interface.
+        this.busLoadPercent = null;
+
+        // Bus state must be reported by the real interface.
+        this.busStatus = "UNKNOWN";
+
         this.history = [];
-        this.maxHistory = 80;
+        this.maxHistory = options.maxHistory || 500;
+
         this.filterId = "ALL";
         this.paused = false;
 
-        // Connected Network Nodes
+        this.totalReceivedFrames = 0;
+        this.rejectedFrames = 0;
+
+        this.lastFrameTimestamp = null;
+        this.lastError = null;
+
+        // Message identifiers and names are protocol
+        // metadata from the existing project definition.
+        // They do not imply that traffic is being received.
+
+        this.messageDefinitions = {
+            0x100: "BMS_Pack_Summary",
+            0x101: "BMS_Cell_Voltages_1_4",
+            0x102: "BMS_Cell_Voltages_5_8",
+            0x103: "BMS_Cell_Voltages_9_12",
+            0x104: "BMS_Cell_Voltages_13_16",
+            0x105: "BMS_Temperatures",
+            0x106: "BMS_Power_Limits_SOP",
+            0x107: "BMS_BDU_Contactors",
+            0x108: "BMS_Diagnostics_DTC",
+            0x180: "VCU_Heartbeat_Rx"
+        };
+
+        // Node states begin UNKNOWN.
+        // A node becomes ONLINE only after an actual
+        // received frame explicitly identifies that sender.
+
         this.nodes = [
-            { id: "NODE_CMU", name: "CMU (TI BQ76952 AFE)", type: "Sensor Node", status: "ONLINE", rate: "10 Hz", txCount: 0 },
-            { id: "NODE_PMU", name: "PMU (Kelvin Shunt)", type: "Measurement", status: "ONLINE", rate: "10 Hz", txCount: 0 },
-            { id: "NODE_BMU", name: "BMU (ESP32-S3 Core)", type: "Supervisory Master", status: "ONLINE", rate: "10 Hz", txCount: 0 },
-            { id: "NODE_BDU", name: "BDU (Contactor Driver)", type: "Actuator Node", status: "ONLINE", rate: "10 Hz", txCount: 0 },
-            { id: "NODE_VCU", name: "VCU / External Load", type: "Vehicle Master", status: "ONLINE", rate: "10 Hz", txCount: 0 }
+            {
+                id: "NODE_CMU",
+                name: "CMU",
+                type: "Sensor Node",
+                status: "UNKNOWN",
+                rxCount: 0,
+                lastSeen: null
+            },
+            {
+                id: "NODE_PMU",
+                name: "PMU",
+                type: "Measurement",
+                status: "UNKNOWN",
+                rxCount: 0,
+                lastSeen: null
+            },
+            {
+                id: "NODE_BMU",
+                name: "BMU",
+                type: "Supervisory Master",
+                status: "UNKNOWN",
+                rxCount: 0,
+                lastSeen: null
+            },
+            {
+                id: "NODE_BDU",
+                name: "BDU",
+                type: "Actuator Node",
+                status: "UNKNOWN",
+                rxCount: 0,
+                lastSeen: null
+            },
+            {
+                id: "NODE_VCU",
+                name: "VCU",
+                type: "Vehicle Controller",
+                status: "UNKNOWN",
+                rxCount: 0,
+                lastSeen: null
+            }
+        ];
+    }
+
+    // ======================================================
+    // FRAME IDENTIFIER NORMALIZATION
+    // ======================================================
+
+    _normalizeId(id) {
+
+        let numericId;
+
+        if (typeof id === "number") {
+
+            numericId = id;
+
+        } else if (typeof id === "string") {
+
+            const value = id.trim();
+
+            if (/^0x[0-9a-f]+$/i.test(value)) {
+                numericId = Number.parseInt(value, 16);
+            } else if (/^\d+$/.test(value)) {
+                numericId = Number(value);
+            } else {
+                throw new Error("Invalid CAN identifier.");
+            }
+
+        } else {
+
+            throw new TypeError(
+                "CAN identifier must be a number or string."
+            );
+        }
+
+        if (
+            !Number.isInteger(numericId) ||
+            numericId < 0 ||
+            numericId > 0x1FFFFFFF
+        ) {
+            throw new Error("CAN identifier is out of range.");
+        }
+
+        const extended = numericId > 0x7FF;
+
+        return {
+            numeric: numericId,
+            extended,
+            hex: "0x" + numericId
+                .toString(16)
+                .toUpperCase()
+                .padStart(extended ? 8 : 3, "0")
+        };
+    }
+
+    // ======================================================
+    // PAYLOAD VALIDATION
+    // ======================================================
+
+    _normalizePayload(data) {
+
+        if (
+            !Array.isArray(data) &&
+            !(data instanceof Uint8Array)
+        ) {
+            throw new TypeError(
+                "CAN frame data must be a byte array."
+            );
+        }
+
+        const payload = Array.from(data);
+
+        if (payload.length > 8) {
+            throw new Error(
+                "Classic CAN payload cannot exceed 8 bytes."
+            );
+        }
+
+        for (const byte of payload) {
+
+            if (
+                !Number.isInteger(byte) ||
+                byte < 0 ||
+                byte > 255
+            ) {
+                throw new Error(
+                    "CAN payload contains an invalid byte."
+                );
+            }
+        }
+
+        return payload;
+    }
+
+    // ======================================================
+    // HEX REPRESENTATION
+    // ======================================================
+
+    _toHex(bytes) {
+
+        return bytes
+            .map(byte =>
+                byte.toString(16)
+                    .padStart(2, "0")
+                    .toUpperCase()
+            )
+            .join(" ");
+    }
+
+    // ======================================================
+    // RECEIVE ACTUAL CAN FRAME
+    // ======================================================
+
+    ingestFrame(frame) {
+
+        try {
+
+            if (
+                !frame ||
+                typeof frame !== "object" ||
+                Array.isArray(frame)
+            ) {
+                throw new TypeError(
+                    "A valid CAN frame object is required."
+                );
+            }
+
+            if (this.paused) {
+                return {
+                    accepted: false,
+                    reason: "CAN monitor is paused."
+                };
+            }
+
+            const identifier =
+                this._normalizeId(frame.id);
+
+            const payload =
+                this._normalizePayload(
+                    frame.data !== undefined
+                        ? frame.data
+                        : frame.payload
+                );
+
+            const dlc =
+                frame.dlc === undefined
+                    ? payload.length
+                    : frame.dlc;
+
+            if (
+                !Number.isInteger(dlc) ||
+                dlc < 0 ||
+                dlc > 8 ||
+                dlc !== payload.length
+            ) {
+                throw new Error(
+                    "CAN DLC does not match the payload length."
+                );
+            }
+
+            const timestamp =
+                frame.timestamp
+                    ? new Date(frame.timestamp)
+                    : new Date();
+
+            if (Number.isNaN(timestamp.getTime())) {
+                throw new Error(
+                    "Invalid CAN frame timestamp."
+                );
+            }
+
+            const messageName =
+                frame.name ||
+                this.messageDefinitions[identifier.numeric] ||
+                "UNKNOWN_MESSAGE";
+
+            const sender =
+                typeof frame.sender === "string" &&
+                frame.sender.trim()
+                    ? frame.sender.trim()
+                    : "UNKNOWN";
+
+            const record = {
+
+                id: identifier.hex,
+
+                numericId: identifier.numeric,
+
+                extended: identifier.extended,
+
+                name: messageName,
+
+                sender,
+
+                dlc,
+
+                payload,
+
+                hex: this._toHex(payload),
+
+                timestamp: timestamp.toISOString(),
+
+                time_s:
+                    typeof frame.time_s === "number" &&
+                    Number.isFinite(frame.time_s)
+                        ? frame.time_s
+                        : null,
+
+                source:
+                    typeof frame.source === "string"
+                        ? frame.source
+                        : "EXTERNAL_CAN_INTERFACE",
+
+                decode:
+                    typeof frame.decode === "string"
+                        ? frame.decode
+                        : "RAW FRAME - DECODING NOT CONFIGURED"
+            };
+
+            this.history.unshift(record);
+
+            if (this.history.length > this.maxHistory) {
+                this.history.length = this.maxHistory;
+            }
+
+            this.totalReceivedFrames++;
+
+            this.lastFrameTimestamp = record.timestamp;
+
+            this.lastError = null;
+
+            // Update node state only when the actual
+            // incoming frame explicitly identifies its sender.
+
+            const node = this.nodes.find(
+                item => item.id === sender
+            );
+
+            if (node) {
+
+                node.status = "ONLINE";
+                node.rxCount++;
+                node.lastSeen = record.timestamp;
+            }
+
+            return {
+                accepted: true,
+                frame: record
+            };
+
+        } catch (error) {
+
+            this.rejectedFrames++;
+            this.lastError = error.message;
+
+            console.error(
+                "[BMS CAN] Frame rejected:",
+                error.message
+            );
+
+            return {
+                accepted: false,
+                reason: error.message
+            };
+        }
+    }
+
+    // ======================================================
+    // RECEIVE MULTIPLE ACTUAL CAN FRAMES
+    // ======================================================
+
+    ingestFrames(frames) {
+
+        if (!Array.isArray(frames)) {
+            throw new TypeError(
+                "CAN frames must be supplied as an array."
+            );
+        }
+
+        return frames.map(frame =>
+            this.ingestFrame(frame)
+        );
+    }
+
+    // ======================================================
+    // EXTERNAL BUS STATUS
+    // ======================================================
+
+    setBusStatus(status) {
+
+        const allowedStates = [
+            "UNKNOWN",
+            "OPERATIONAL",
+            "ERROR_WARNING",
+            "ERROR_PASSIVE",
+            "BUS_OFF"
         ];
 
-        this.lastBroadcastTime = 0.0;
-    }
-
-    /**
-     * Serializes 16-bit unsigned integers into big-endian byte pairs.
-     */
-    _encodeU16(val, scale = 1.0) {
-        const raw = Math.max(0, Math.min(65535, Math.round(val * scale)));
-        return [(raw >> 8) & 0xFF, raw & 0xFF];
-    }
-
-    /**
-     * Serializes 16-bit signed integers into big-endian byte pairs.
-     */
-    _encodeI16(val, scale = 1.0) {
-        let raw = Math.round(val * scale);
-        if (raw < 0) raw = 65536 + raw;
-        raw = Math.max(0, Math.min(65535, raw));
-        return [(raw >> 8) & 0xFF, raw & 0xFF];
-    }
-
-    /**
-     * Converts a byte array into a hex string (e.g. "0A 3F 00 FF ...").
-     */
-    _toHex(bytes) {
-        return bytes.map(b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
-    }
-
-    /**
-     * Generates standard periodic CAN frames from current simulation state.
-     */
-    update(simTime_s) {
-        if (this.paused) return;
-
-        // Check if CAN communication has been faulted
-        if (!this.engine.canBusActive || this.engine.canDropFault || this.engine.injectedFaults.canLoss) {
-            this.busStatus = "BUS_OFF";
-            this.busLoadPercent = 0.0;
-            this.nodes.forEach(n => {
-                if (n.id !== "NODE_VCU") n.status = "TIMEOUT_OFFLINE";
-            });
-            return;
-        } else {
-            this.busStatus = "OPERATIONAL";
-            this.busLoadPercent = 28.5 + (Math.sin(simTime_s * 2) * 1.5);
-            this.nodes.forEach(n => n.status = "ONLINE");
+        if (!allowedStates.includes(status)) {
+            throw new Error(
+                "Invalid externally reported CAN bus state."
+            );
         }
 
-        // Broadcast at 10 Hz (every 100 ms)
-        if (simTime_s - this.lastBroadcastTime < 0.10) {
-            return;
-        }
-        this.lastBroadcastTime = simTime_s;
+        this.busStatus = status;
 
-        const telemetry = this.engine.getTelemetry();
-        const p = telemetry.pack;
-        const b = telemetry.bdu;
-        const cells = telemetry.cells;
-        const frames = [];
-
-        // 1. Frame 0x100: BMS_Pack_Summary
-        // Bytes 0-1: Pack Voltage (0.1 V/bit)
-        // Bytes 2-3: Pack Current (0.1 A/bit, signed)
-        // Byte 4: SOC (0.5 %/bit)
-        // Byte 5: SOH (0.5 %/bit)
-        // Byte 6: BDU State Enum
-        // Byte 7: State of Safety (SOS) Enum
-        const vBytes = this._encodeU16(p.voltage_v, 10.0);
-        const iBytes = this._encodeI16(p.current_a, 10.0);
-        const socByte = Math.round(p.soc_percent * 2.0);
-        const sohByte = Math.round(p.soh_percent * 2.0);
-        const bduByte = ["OPEN", "PRECHARGE", "CLOSED", "FAULT", "RECOVERY"].indexOf(b.state);
-        const sosByte = ["NORMAL", "WARNING", "FAULT", "UNKNOWN"].indexOf(telemetry.sos.state);
-
-        const payload100 = [vBytes[0], vBytes[1], iBytes[0], iBytes[1], socByte, sohByte, bduByte, sosByte];
-        frames.push({
-            id: "0x100",
-            name: "BMS_Pack_Summary",
-            sender: "NODE_BMU",
-            dlc: 8,
-            payload: payload100,
-            hex: this._toHex(payload100),
-            decode: `V_pack: ${p.voltage_v.toFixed(1)}V, I: ${p.current_a.toFixed(1)}A, SOC: ${p.soc_percent.toFixed(1)}%, State: ${b.state}`
-        });
-
-        // 2. Cell Voltage Frames (0x101 - 0x104): 4 cells per frame, 1 mV/bit
-        for (let group = 0; group < 4; group++) {
-            const startIdx = group * 4;
-            const groupCells = cells.slice(startIdx, startIdx + 4);
-            const payload = [];
-
-            groupCells.forEach(c => {
-                const rawV = isNaN(c.voltage_v) ? 0 : this._encodeU16(c.voltage_v, 1000.0);
-                payload.push(rawV[0], rawV[1]);
-            });
-
-            const frameId = "0x" + (0x101 + group).toString(16).toUpperCase();
-            frames.push({
-                id: frameId,
-                name: `BMS_Cell_Voltages_${startIdx + 1}_${startIdx + 4}`,
-                sender: "NODE_CMU",
-                dlc: 8,
-                payload: payload,
-                hex: this._toHex(payload),
-                decode: groupCells.map(c => `C${c.index}:${isNaN(c.voltage_v) ? "ERR" : c.voltage_v.toFixed(3)}V`).join(", ")
-            });
-        }
-
-        // 3. Frame 0x105: BMS_Temperatures
-        // TS1, TS2, TS3, BoardTemp (0.5 °C offset -40 °C)
-        const t1 = Math.round((telemetry.stackTemperatures_c[0] + 40.0) * 2.0);
-        const t2 = isNaN(telemetry.stackTemperatures_c[1]) ? 0xFF : Math.round((telemetry.stackTemperatures_c[1] + 40.0) * 2.0);
-        const t3 = Math.round((telemetry.stackTemperatures_c[2] + 40.0) * 2.0);
-        const tb = Math.round((telemetry.boardTemperature_c + 40.0) * 2.0);
-        const payload105 = [t1, t2, t3, tb, 0x00, 0x00, 0x00, 0x00];
-        frames.push({
-            id: "0x105",
-            name: "BMS_Temperatures",
-            sender: "NODE_CMU",
-            dlc: 8,
-            payload: payload105,
-            hex: this._toHex(payload105),
-            decode: `TS1: ${telemetry.stackTemperatures_c[0].toFixed(1)}°C, TS2: ${isNaN(telemetry.stackTemperatures_c[1]) ? "FAULT" : telemetry.stackTemperatures_c[1].toFixed(1) + "°C"}, TS3: ${telemetry.stackTemperatures_c[2].toFixed(1)}°C`
-        });
-
-        // 4. Frame 0x106: BMS_Power_Limits_SOP
-        const sop = telemetry.sop;
-        const dischPwrKw = this._encodeU16(sop.maxDischargePower_w / 1000.0, 100.0);
-        const chgPwrKw = this._encodeU16(sop.maxChargePower_w / 1000.0, 100.0);
-        const derate = Math.round(sop.deratingFactor * 100.0);
-        const payload106 = [dischPwrKw[0], dischPwrKw[1], chgPwrKw[0], chgPwrKw[1], derate, 0x00, 0x00, 0x00];
-        frames.push({
-            id: "0x106",
-            name: "BMS_Power_Limits_SOP",
-            sender: "NODE_BMU",
-            dlc: 8,
-            payload: payload106,
-            hex: this._toHex(payload106),
-            decode: `Max Disch: ${(sop.maxDischargePower_w / 1000).toFixed(1)} kW, Max Chg: ${(sop.maxChargePower_w / 1000).toFixed(1)} kW, Derate: ${(sop.deratingFactor * 100).toFixed(0)}%`
-        });
-
-        // 5. Frame 0x107: BMS_BDU_Contactors
-        const c = b.contactors;
-        const coilBits = (c.mainPositive ? 1 : 0) | ((c.mainNegative ? 1 : 0) << 1) | ((c.precharge ? 1 : 0) << 2);
-        const fbBits = (c.feedbackPos ? 1 : 0) | ((c.feedbackNeg ? 1 : 0) << 1) | ((c.feedbackPre ? 1 : 0) << 2);
-        const permitBit = b.bmsPermit ? 1 : 0;
-        const vBusBytes = this._encodeU16(b.busVoltage_v, 10.0);
-        const payload107 = [coilBits, fbBits, permitBit, vBusBytes[0], vBusBytes[1], 0x00, 0x00, 0x00];
-        frames.push({
-            id: "0x107",
-            name: "BMS_BDU_Contactors",
-            sender: "NODE_BDU",
-            dlc: 8,
-            payload: payload107,
-            hex: this._toHex(payload107),
-            decode: `Coils[+:${c.mainPositive ? 1 : 0}, -:${c.mainNegative ? 1 : 0}, Pre:${c.precharge ? 1 : 0}], Permit:${permitBit}, V_bus:${b.busVoltage_v.toFixed(1)}V`
-        });
-
-        // 6. Frame 0x108: BMS_Diagnostics_DTC
-        const activeFaults = telemetry.diagnostics.activeFaults;
-        const faultCount = activeFaults.length;
-        const dtc1 = faultCount > 0 ? activeFaults[0].charCodeAt(0) : 0;
-        const dtc2 = faultCount > 1 ? activeFaults[1].charCodeAt(0) : 0;
-        const payload108 = [faultCount, dtc1, dtc2, 0x00, 0x00, 0x00, 0x00, 0x00];
-        frames.push({
-            id: "0x108",
-            name: "BMS_Diagnostics_DTC",
-            sender: "NODE_BMU",
-            dlc: 8,
-            payload: payload108,
-            hex: this._toHex(payload108),
-            decode: `Active Faults: ${faultCount} (${activeFaults.join(", ") || "NO_FAULTS"})`
-        });
-
-        // Add timestamps and store in history
-        const timestamp = new Date().toISOString().substring(11, 23);
-        frames.forEach(f => {
-            f.time_s = simTime_s.toFixed(2);
-            f.timestamp = timestamp;
-            this.history.unshift(f);
-
-            // Increment sender node counter
-            const node = this.nodes.find(n => n.id === f.sender);
-            if (node) node.txCount++;
-        });
-
-        if (this.history.length > this.maxHistory) {
-            this.history.length = this.maxHistory;
-        }
+        return this.busStatus;
     }
 
+    setBusLoad(loadPercent) {
+
+        if (
+            loadPercent !== null &&
+            (
+                typeof loadPercent !== "number" ||
+                !Number.isFinite(loadPercent) ||
+                loadPercent < 0 ||
+                loadPercent > 100
+            )
+        ) {
+            throw new Error(
+                "CAN bus load must be between 0 and 100 percent."
+            );
+        }
+
+        this.busLoadPercent = loadPercent;
+
+        return this.busLoadPercent;
+    }
+
+    // ======================================================
+    // EXTERNAL NODE STATUS
+    // ======================================================
+
+    setNodeStatus(nodeId, status) {
+
+        const allowedStates = [
+            "UNKNOWN",
+            "ONLINE",
+            "OFFLINE",
+            "ERROR"
+        ];
+
+        if (!allowedStates.includes(status)) {
+            throw new Error(
+                "Invalid CAN node status."
+            );
+        }
+
+        const node = this.nodes.find(
+            item => item.id === nodeId
+        );
+
+        if (!node) {
+            throw new Error(
+                `Unknown CAN node: ${nodeId}`
+            );
+        }
+
+        node.status = status;
+
+        return node;
+    }
+
+    // ======================================================
+    // COMPATIBILITY METHOD
+    // ======================================================
+
     /**
-     * Returns filtered message history.
+     * Retained for compatibility with existing dashboard code.
+     *
+     * It deliberately generates no frames and does not
+     * advance simulation time.
      */
+    update() {
+        return this.getStatus();
+    }
+
+    // ======================================================
+    // PAUSE / RESUME
+    // ======================================================
+
+    setPaused(paused) {
+
+        if (typeof paused !== "boolean") {
+            throw new TypeError(
+                "Pause state must be boolean."
+            );
+        }
+
+        this.paused = paused;
+
+        return this.paused;
+    }
+
+    // ======================================================
+    // MESSAGE FILTERING
+    // ======================================================
+
     getMessages() {
+
         if (this.filterId === "ALL") {
-            return this.history;
+            return [...this.history];
         }
-        return this.history.filter(m => m.id === this.filterId);
+
+        const normalized =
+            this._normalizeId(this.filterId).hex;
+
+        return this.history.filter(
+            message => message.id === normalized
+        );
     }
+
+    setFilter(identifier) {
+
+        if (identifier === "ALL") {
+            this.filterId = "ALL";
+            return;
+        }
+
+        this.filterId =
+            this._normalizeId(identifier).hex;
+    }
+
+    // ======================================================
+    // CAN MONITOR STATUS
+    // ======================================================
+
+    getStatus() {
+
+        return {
+
+            baudRate: this.baudRate,
+
+            baudRateSource: "CONFIGURED_DESIGN_VALUE",
+
+            busStatus: this.busStatus,
+
+            busLoadPercent: this.busLoadPercent,
+
+            receivedFrames: this.totalReceivedFrames,
+
+            rejectedFrames: this.rejectedFrames,
+
+            historyLength: this.history.length,
+
+            lastFrameTimestamp: this.lastFrameTimestamp,
+
+            paused: this.paused,
+
+            nodes: this.nodes.map(node => ({
+                ...node
+            })),
+
+            lastError: this.lastError,
+
+            dataSource: "EXTERNAL_CAN_FRAMES",
+
+            syntheticTraffic: false
+        };
+    }
+
+    // ======================================================
+    // CLEAR DISPLAY HISTORY
+    // ======================================================
 
     clear() {
+
+        // Clears the local display history only.
+        // Lifetime counters and external bus state remain intact.
+
         this.history = [];
+
+        return true;
     }
 }
 
-// Export for Node and Browser environments
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = { BMSCANBusMonitor };
+// ==========================================================
+// EXPORTS
+// ==========================================================
+
+if (
+    typeof module !== "undefined" &&
+    module.exports
+) {
+    module.exports = {
+        BMSCANBusMonitor
+    };
 }
+
 if (typeof window !== "undefined") {
-    window.BMSCANBusMonitor = BMSCANBusMonitor;
+    window.BMSCANBusMonitor =
+        BMSCANBusMonitor;
 }

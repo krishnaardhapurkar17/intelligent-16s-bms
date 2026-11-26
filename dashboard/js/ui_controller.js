@@ -1,807 +1,2214 @@
+
 /**
- * Industry-Grade 16S BMS Digital Twin - UI Controller & Subsystem Views
- * ====================================================================
- * 
- * Manages all interactive UI navigation, real-time telemetry rendering,
- * subsystem view models, modals, canvas charts, animations, and exports.
+ * INTELLIGENT 16S BMS
+ * Digital Twin Dashboard Controller
+ *
+ * Supports:
+ * 1. Synthetic 16S LFP digital-twin demonstration
+ * 2. External measurement ingestion
+ * 3. Trained SOC AI inference
+ * 4. SOH/RUL reference telemetry
+ * 5. Simulated BMS protection and fault demonstrations
+ *
+ * All simulation values are labelled as synthetic.
+ * AI outputs are research-only and cannot control hardware.
  */
 
 class BMSUIController {
+
     constructor() {
+
         this.engine = new BMSSimulationEngine();
+
         this.aiEstimators = new BMSBatteryAIEstimators();
-        this.canMonitor = new BMSCANBusMonitor(this.engine);
-        this.scenarios = new BMSExaminationScenarios(this.engine, this);
+
+        this.canBus = typeof BMSCANBusMonitor !== "undefined"
+            ? new BMSCANBusMonitor(this.engine)
+            : null;
+
+        this.scenarios = typeof BMSExaminationScenarios !== "undefined"
+            ? new BMSExaminationScenarios(this.engine, this)
+            : null;
 
         this.currentTab = "tab-overview";
-        this.selectedCellIndex = 1;
-        this.selectedArchBlock = "bmu";
+
+        this.currentView = "driver";
+
         this.charts = {};
 
-        // Simulation Loop
-        this.simInterval = null;
-        this.simSpeed = 1.0; // 1x, 2x, 5x
         this.isRunning = true;
+
+        this.simSubStepsPerTick = 15;
+
+        this.refreshInterval = null;
+
+        this.peakCurrent = null;
+
+        this.peakPower = null;
+
+        this.faultCount = 0;
+
+        this.lastTelemetry = null;
+
+        this.lastRenderedEventKey = null;
+
+        this.aiModelsLoaded = false;
 
         this.init();
     }
 
-    async init() {
-        // Load AI Models
-        await this.aiEstimators.loadModels();
+    // ======================================================
+    // INITIALIZATION
+    // ======================================================
 
-        // Setup DOM event listeners
+    async init() {
+
+        try {
+
+            await this.aiEstimators.loadModels();
+
+            this.aiModelsLoaded = true;
+
+            this.engine.setAIEstimators(
+                this.aiEstimators
+            );
+
+            console.info(
+                "[BMS] AI estimators connected to digital twin."
+            );
+
+        } catch (error) {
+
+            console.warn(
+                "[BMS] AI models unavailable:",
+                error
+            );
+        }
+
         this._setupNavigation();
+
         this._setupControls();
-        this._setupArchitectureInteractions();
+
+        this._setupVehicleModeButtons();
+
+        this._setupDemoBar();
+
         this._setupCharts();
+
         this._renderInitialViews();
 
-        // Start 10 Hz Real-Time Loop (every 100 ms)
-        this.startSimulationLoop();
+        this.startTelemetryRefresh();
+
+        console.info(
+            "[BMS] 16S LFP digital twin dashboard initialized."
+        );
     }
 
-    startSimulationLoop() {
-        if (this.simInterval) clearInterval(this.simInterval);
-        this.simInterval = setInterval(() => {
-            if (!this.isRunning) return;
+    // ======================================================
+    // GENERAL HELPERS
+    // ======================================================
 
-            // Step simulation engine
-            const telemetry = this.engine.step(0.10);
+    _isValid(value) {
 
-            // Step CAN monitor
-            this.canMonitor.update(telemetry.time_s);
-
-            // Update UI views
-            this._updateUI(telemetry);
-        }, 100);
+        return (
+            typeof value === "number" &&
+            Number.isFinite(value)
+        );
     }
 
-    pauseSimulation() {
-        this.isRunning = !this.isRunning;
-        const btn = document.getElementById("btn-sim-play-pause");
-        if (btn) {
-            btn.innerHTML = this.isRunning ? `<i class="icon-pause"></i> Pause` : `<i class="icon-play"></i> Resume`;
+    _format(value, decimals = 1, suffix = "") {
+
+        return this._isValid(value)
+            ? `${value.toFixed(decimals)}${suffix}`
+            : "--";
+    }
+
+    _setText(id, value) {
+
+        const element = document.getElementById(id);
+
+        if (element) {
+            element.textContent = value;
         }
     }
 
-    /**
-     * Tab navigation switching.
-     */
-    _setupNavigation() {
-        const navLinks = document.querySelectorAll(".nav-item");
-        navLinks.forEach(link => {
-            link.addEventListener("click", (e) => {
-                e.preventDefault();
-                const targetTab = link.getAttribute("data-tab");
-                this.switchTab(targetTab);
-            });
-        });
+    _setStatus(id, label, state = "unknown") {
+
+        const element = document.getElementById(id);
+
+        if (!element) return;
+
+        element.textContent = label;
+
+        element.dataset.status = state;
     }
 
-    switchTab(tabId) {
-        this.currentTab = tabId;
+    _getTelemetry() {
 
-        // Update nav items
-        document.querySelectorAll(".nav-item").forEach(item => {
-            if (item.getAttribute("data-tab") === tabId) {
-                item.classList.add("active");
-            } else {
-                item.classList.remove("active");
+        try {
+
+            return this.engine.getTelemetry();
+
+        } catch (error) {
+
+            console.error(
+                "[BMS] Unable to retrieve telemetry:",
+                error
+            );
+
+            return null;
+        }
+    }
+
+    _getDataSource(telemetry) {
+
+        if (!telemetry) return "UNKNOWN";
+
+        const provenance = telemetry.provenance || {};
+
+        const batteryData = provenance.batteryData;
+
+        if (typeof batteryData === "string") {
+            return batteryData;
+        }
+
+        return (
+            batteryData?.source ||
+            telemetry.source ||
+            provenance.dataMode ||
+            "UNKNOWN"
+        );
+    }
+
+    _isSimulation(telemetry) {
+
+        return (
+            this._getDataSource(telemetry) ===
+            "SYNTHETIC_DIGITAL_TWIN"
+        );
+    }
+
+    _escapeHTML(value) {
+
+        return String(value ?? "").replace(
+            /[&<>"']/g,
+            character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[character]
+        );
+    }
+
+    // ======================================================
+    // MEASUREMENT INPUT
+    // ======================================================
+
+    /**
+     * Public external measurement interface.
+     *
+     * Example:
+     * await window.BMSApp.ingestMeasurements(sample);
+     *
+     * Calling this switches the engine to external
+     * measurement mode.
+     */
+
+    async ingestMeasurements(sample) {
+
+        if (!sample || typeof sample !== "object") {
+
+            throw new TypeError(
+                "A valid measurement object is required."
+            );
+        }
+
+        if (
+            typeof this.engine.ingestMeasurements !== "function"
+        ) {
+
+            throw new Error(
+                "Measurement ingestion is not supported."
+            );
+        }
+
+        const result =
+            await this.engine.ingestMeasurements(sample);
+
+        this.refreshDashboard();
+
+        return result;
+    }
+
+    // ======================================================
+    // REFRESH LOOP
+    // ======================================================
+
+    startTelemetryRefresh() {
+
+        if (this.refreshInterval) {
+            clearInterval(this.refreshInterval);
+        }
+
+        this.refreshInterval = setInterval(() => {
+
+            this.refreshDashboard();
+
+        }, 500);
+    }
+
+    refreshDashboard() {
+
+        if (this.isRunning && this.engine && typeof this.engine.step === "function") {
+            const subSteps = this.simSubStepsPerTick || 1;
+            for (let i = 0; i < subSteps; i++) {
+                this.engine.step(1.0);
+            }
+        }
+
+        const telemetry = this._getTelemetry();
+
+        if (!telemetry) return;
+
+        this.lastTelemetry = telemetry;
+
+        this._updateUI(telemetry);
+    }
+
+    // ======================================================
+    // VEHICLE STATE SELECTOR (RUNNING / PARKED / CHARGING)
+    // ======================================================
+
+    _setupVehicleModeButtons() {
+        const bind = (id, mode) => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            btn.addEventListener("click", () => {
+                if (typeof this.engine.setOperatingMode === "function") {
+                    this.engine.setOperatingMode(mode);
+                }
+                if (this.isRunning && typeof this.engine.step === "function") {
+                    this.engine.step(0.5);
+                }
+                this.refreshDashboard();
+            });
+        };
+
+        bind("btn-veh-running", "DISCHARGE");
+        bind("btn-veh-parked", "IDLE");
+        bind("btn-veh-charging", "CHARGE");
+    }
+
+    // ======================================================
+    // GUIDED DEMO BAR (STEP-BY-STEP WALKTHROUGH)
+    // ======================================================
+
+    _setupDemoBar() {
+        const select = document.getElementById("demo-scenario-select");
+        const prevBtn = document.getElementById("btn-demo-prev");
+        const nextBtn = document.getElementById("btn-demo-next");
+
+        if (!select) return;
+
+        const demoSteps = [
+            {
+                title: "1. Normal Operation (16S LFP Pack)",
+                desc: "Pack in AUTO mode. 16S EVE LF100LA (51.2V nominal, 100Ah), 1-RC Thevenin ECM, BDU CLOSED.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    if (typeof this.engine.setOperatingMode === "function") this.engine.setOperatingMode("AUTO");
+                    this.switchTab("tab-overview");
+                }
+            },
+            {
+                title: "2. CMU: 16-Cell Monitoring & Balancing",
+                desc: "TI BQ76952 AFE monitors all 16 cell voltages & NTC temperatures with passive/active balancing.",
+                action: () => {
+                    this.switchTab("tab-cells");
+                }
+            },
+            {
+                title: "3. BDU & R-C Precharge Physics",
+                desc: "5-state BDU contactor machine (OPEN -> PRECHARGE -> CLOSED) with 100 ohm / 2000 uF precharge.",
+                action: () => {
+                    this.switchTab("tab-bdu");
+                }
+            },
+            {
+                title: "4. TMU, IMD, Sensor Gate & Battery Passport",
+                desc: "Supervisory subsystems: Thermal Management, Insulation Monitor, Sensor Safety Gate, and Passport.",
+                action: () => {
+                    this.switchTab("tab-subsystems");
+                }
+            },
+            {
+                title: "5. Fault 1: Cell Overvoltage (COV) & BDU Trip",
+                desc: "Injected CELL_OVERVOLTAGE. Protection trips BDU contactors (TRIPPED) and revokes BMS permit.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    this.engine.injectFault("CELL_OVERVOLTAGE");
+                    this.switchTab("tab-faults");
+                }
+            },
+            {
+                title: "6. Fault 2: Overtemperature (OTP) & Derating",
+                desc: "Injected CELL_OVERTEMPERATURE. Diagnostic event logged, SOS drops, and BDU isolates pack.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    this.engine.injectFault("CELL_OVERTEMPERATURE");
+                    this.switchTab("tab-faults");
+                }
+            },
+            {
+                title: "7. Fault 3: Insulation / HVIL Fault (IMD)",
+                desc: "Injected INSULATION_FAULT. Isolation resistance drops to 18.5 kohm, HVIL opens, BDU trips.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    this.engine.injectFault("INSULATION_FAULT");
+                    this.switchTab("tab-subsystems");
+                }
+            },
+            {
+                title: "8. Fault 4: Open-Wire Sensor Safety Gate",
+                desc: "Injected WIRE_BREAK. Sensor Safety Gate flags open-wire cell and degrades plausibility.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    this.engine.injectFault("WIRE_BREAK");
+                    this.switchTab("tab-subsystems");
+                }
+            },
+            {
+                title: "9. Fault Recovery & BDU Contactor Reset",
+                desc: "Cleared all faults. BDU contactors recover to CLOSED and BMS permit is restored.",
+                action: () => {
+                    if (typeof this.engine.clearAllFaults === "function") this.engine.clearAllFaults();
+                    this.switchTab("tab-bdu");
+                }
+            },
+            {
+                title: "10. AI SOC Estimation & Pack Analytics",
+                desc: "Comparing Coulomb-counting Reference SOC against trained LFP RF+GBT AI SOC model.",
+                action: () => {
+                    this.switchTab("tab-analytics");
+                }
+            }
+        ];
+
+        select.innerHTML = "";
+        demoSteps.forEach((step, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = step.title;
+            select.appendChild(opt);
+        });
+
+        this._demoStepIdx = 0;
+
+        const applyStep = () => {
+            const step = demoSteps[this._demoStepIdx];
+            if (!step) return;
+            select.value = String(this._demoStepIdx);
+            this._setText("demo-step-title", step.title);
+            this._setText("demo-step-desc", step.desc);
+            step.action();
+            this.refreshDashboard();
+        };
+
+        select.addEventListener("change", () => {
+            this._demoStepIdx = Number(select.value) || 0;
+            applyStep();
+        });
+
+        if (prevBtn) {
+            prevBtn.addEventListener("click", () => {
+                this._demoStepIdx = Math.max(0, this._demoStepIdx - 1);
+                applyStep();
+            });
+        }
+
+        if (nextBtn) {
+            nextBtn.addEventListener("click", () => {
+                this._demoStepIdx = (this._demoStepIdx + 1) % demoSteps.length;
+                applyStep();
+            });
+        }
+
+        this._setText("demo-step-title", demoSteps[0].title);
+        this._setText("demo-step-desc", demoSteps[0].desc);
+    }
+
+    // ======================================================
+    // SIMULATION CONTROL
+    // ======================================================
+
+    pauseSimulation() {
+
+        if (this.isRunning) {
+
+            this.engine.pause();
+
+            this.isRunning = false;
+
+        } else {
+
+            this.engine.resume();
+
+            this.isRunning = true;
+        }
+
+        const button = document.getElementById(
+            "btn-sim-play-pause"
+        );
+
+        if (button) {
+
+            button.textContent = this.isRunning
+                ? "Pause Simulation"
+                : "Resume Simulation";
+        }
+
+        this._setText(
+            "status-monitoring",
+            this.isRunning
+                ? "Simulation running"
+                : "Simulation paused"
+        );
+
+        this.refreshDashboard();
+    }
+
+    resetSimulation() {
+
+        if (typeof this.engine.reset === "function") {
+            this.engine.reset();
+        }
+
+        this.isRunning = true;
+
+        this.peakCurrent = null;
+
+        this.peakPower = null;
+
+        this.faultCount = 0;
+
+        this.lastRenderedEventKey = null;
+
+        Object.values(this.charts).forEach(chart => {
+
+            if (chart && typeof chart.clear === "function") {
+                chart.clear();
             }
         });
 
-        // Update tab views
-        document.querySelectorAll(".tab-pane").forEach(pane => {
-            if (pane.id === tabId) {
-                pane.classList.add("active");
-            } else {
-                pane.classList.remove("active");
-            }
-        });
+        this.engine.resume();
 
-        // Resize charts if tab has charts
+        const button = document.getElementById(
+            "btn-sim-play-pause"
+        );
+
+        if (button) {
+            button.textContent = "Pause Simulation";
+        }
+
+        this.refreshDashboard();
+    }
+
+    // ======================================================
+    // NAVIGATION
+    // ======================================================
+
+    setView(view) {
+
+        this.currentView = view;
+
+        const driver = document.getElementById(
+            "view-driver"
+        );
+
+        const simulation = document.getElementById(
+            "view-simulation"
+        );
+
+        const driverButton = document.getElementById(
+            "btn-driver-mode"
+        );
+
+        const simulationButton = document.getElementById(
+            "btn-sim-mode"
+        );
+
+        if (driver) {
+            driver.classList.toggle(
+                "active",
+                view === "driver"
+            );
+        }
+
+        if (simulation) {
+            simulation.classList.toggle(
+                "active",
+                view === "simulation"
+            );
+        }
+
+        if (driverButton) {
+            driverButton.classList.toggle(
+                "active",
+                view === "driver"
+            );
+        }
+
+        if (simulationButton) {
+            simulationButton.classList.toggle(
+                "active",
+                view === "simulation"
+            );
+        }
+
         window.dispatchEvent(new Event("resize"));
     }
 
-    /**
-     * Initializes Canvas Charts.
-     */
+    _setupNavigation() {
+
+        document.querySelectorAll("[data-tab]").forEach(
+            element => {
+
+                element.addEventListener("click", event => {
+
+                    event.preventDefault();
+
+                    const targetTab =
+                        element.getAttribute("data-tab");
+
+                    if (targetTab) {
+                        this.switchTab(targetTab);
+                    }
+                });
+            }
+        );
+
+        const driverButton = document.getElementById(
+            "btn-driver-mode"
+        );
+
+        if (driverButton) {
+            driverButton.addEventListener(
+                "click",
+                () => this.setView("driver")
+            );
+        }
+
+        const simulationButton = document.getElementById(
+            "btn-sim-mode"
+        );
+
+        if (simulationButton) {
+            simulationButton.addEventListener(
+                "click",
+                () => this.setView("simulation")
+            );
+        }
+    }
+
+    switchTab(tabId) {
+
+        this.currentTab = tabId;
+
+        document.querySelectorAll(".nav-item").forEach(
+            item => {
+
+                item.classList.toggle(
+                    "active",
+                    item.getAttribute("data-tab") === tabId
+                );
+            }
+        );
+
+        document.querySelectorAll(".tab-pane").forEach(
+            pane => {
+
+                pane.classList.toggle(
+                    "active",
+                    pane.id === tabId
+                );
+            }
+        );
+
+        window.dispatchEvent(new Event("resize"));
+
+        this.refreshDashboard();
+    }
+
+    // ======================================================
+    // CHART INITIALIZATION
+    // ======================================================
+
     _setupCharts() {
-        // 1. Pack Electrical Chart (Overview tab)
-        this.charts.packElectrical = new BMSRealtimeChart("chart-pack-electrical", {
-            title: "Pack Terminal Voltage & DC Bus Voltage",
-            yUnit: "V",
-            series: [
-                { key: "packVoltage", color: "#38bdf8", label: "Pack Voltage (V)" },
-                { key: "busVoltage", color: "#10b981", label: "DC-Link Bus (V)" }
-            ]
-        });
 
-        // 2. Pack Current Chart (Overview tab)
-        this.charts.packCurrent = new BMSRealtimeChart("chart-pack-current", {
-            title: "Pack Current Dynamics (Kelvin Shunt)",
-            yUnit: "A",
-            series: [
-                { key: "current", color: "#f59e0b", label: "Pack Current (A)" }
-            ]
-        });
+        try {
 
-        // 3. Cell Voltages Spectrum Chart (Cell Monitoring tab)
-        this.charts.cellVoltages = new BMSRealtimeChart("chart-cell-spectrum", {
-            title: "Cell Voltage Spread (Min, Avg, Max)",
-            yUnit: "V",
-            yMin: 2.0,
-            yMax: 3.8,
-            series: [
-                { key: "maxV", color: "#ef4444", label: "Max Cell (V)" },
-                { key: "avgV", color: "#38bdf8", label: "Avg Cell (V)" },
-                { key: "minV", color: "#34d399", label: "Min Cell (V)" }
-            ]
-        });
+            this.charts.packElectrical =
+                new BMSRealtimeChart(
+                    "chart-pack-electrical",
+                    {
+                        title: "Pack Voltage",
+                        yUnit: "V",
 
-        // 4. Balancing Convergence Chart (Balancing tab)
-        this.charts.balancingDelta = new BMSRealtimeChart("chart-balancing-convergence", {
-            title: "Cell Voltage Delta (Delta V Convergence)",
-            yUnit: "mV",
-            yMin: 0,
-            yMax: 60,
-            series: [
-                { key: "deltaMv", color: "#a855f7", label: "Delta V (mV)" }
-            ]
-        });
+                        series: [
+                            {
+                                key: "packVoltage",
+                                color: "#0066cc",
+                                label: "Pack Voltage"
+                            }
+                        ]
+                    }
+                );
 
-        // 5. Dynamic SOP Power Limits Chart (Battery Estimation tab)
-        this.charts.sopPower = new BMSRealtimeChart("chart-sop-power", {
-            title: "Dynamic State of Power Limits (SOP)",
-            yUnit: "kW",
-            series: [
-                { key: "maxDischKw", color: "#f97316", label: "Max Discharge (kW)" },
-                { key: "maxChgKw", color: "#06b6d4", label: "Max Charge (kW)" }
-            ]
-        });
+            this.charts.cellVoltages =
+                new BMSRealtimeChart(
+                    "chart-cell-spectrum",
+                    {
+                        title: "Cell Voltage Spread",
+                        yUnit: "V",
+
+                        yMin: 2.0,
+                        yMax: 3.8,
+
+                        series: [
+                            {
+                                key: "maxV",
+                                color: "#cc0000",
+                                label: "Maximum"
+                            },
+                            {
+                                key: "avgV",
+                                color: "#0066cc",
+                                label: "Average"
+                            },
+                            {
+                                key: "minV",
+                                color: "#00aa00",
+                                label: "Minimum"
+                            }
+                        ]
+                    }
+                );
+
+            this.charts.analyticsSocSoh =
+                new BMSRealtimeChart(
+                    "chart-analytics-soc-soh",
+                    {
+                        title: "SOC and SOH",
+                        yUnit: "%",
+
+                        yMin: 0,
+                        yMax: 105,
+
+                        series: [
+                            {
+                                key: "soc",
+                                color: "#0066cc",
+                                label: "SOC Reference"
+                            },
+                            {
+                                key: "soh",
+                                color: "#00aa00",
+                                label: "SOH Reference"
+                            },
+                            {
+                                key: "aiSoc",
+                                color: "#9933cc",
+                                label: "AI SOC"
+                            }
+                        ]
+                    }
+                );
+
+        } catch (error) {
+
+            console.warn(
+                "[BMS] Chart initialization failed:",
+                error
+            );
+        }
     }
 
-    /**
-     * Connects all interactive buttons & controls.
-     */
+    // ======================================================
+    // CONTROL INITIALIZATION
+    // ======================================================
+
     _setupControls() {
-        // Play / Pause Simulation
-        const btnPlay = document.getElementById("btn-sim-play-pause");
-        if (btnPlay) btnPlay.addEventListener("click", () => this.pauseSimulation());
 
-        // Reset Simulation
-        const btnReset = document.getElementById("btn-sim-reset");
-        if (btnReset) btnReset.addEventListener("click", () => {
-            this.engine.reset();
-            this.canMonitor.clear();
-            for (let k in this.charts) this.charts[k].clear();
-        });
+        // Operating mode controls are now enabled for
+        // the digital-twin demonstration only.
 
-        // Mode Selector Buttons
-        document.querySelectorAll("[data-bms-mode]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const mode = btn.getAttribute("data-bms-mode");
-                this.engine.setOperatingMode(mode);
+        document.querySelectorAll(
+            "[data-bms-mode]"
+        ).forEach(button => {
+
+            button.disabled = false;
+
+            button.title =
+                "Changes the digital-twin operating profile.";
+
+            button.addEventListener("click", () => {
+
+                const mode =
+                    button.dataset.bmsMode ||
+                    button.dataset.mode ||
+                    button.textContent.trim();
+
+                const result =
+                    this.engine.setOperatingMode(mode);
+
+                if (!result.accepted) {
+
+                    console.warn(
+                        "[BMS] Operating mode rejected:",
+                        result.reason
+                    );
+
+                    return;
+                }
+
+                this.refreshDashboard();
             });
         });
 
-        // Emergency Stop Button
-        const btnEStop = document.getElementById("btn-emergency-stop");
-        if (btnEStop) {
-            btnEStop.addEventListener("click", () => {
-                this.engine.injectFault("EMERGENCY_STOP");
-            });
+        // Simulation speed is not implemented in the engine.
+        // Keep the selector disabled to avoid a misleading control.
+
+        const speedSelect = document.getElementById(
+            "sim-speed-select"
+        );
+
+        if (speedSelect) {
+
+            speedSelect.disabled = true;
+
+            speedSelect.title =
+                "Simulation speed control is not implemented.";
         }
 
-        // Recovery Request Button
-        const btnRecovery = document.getElementById("btn-request-recovery");
-        if (btnRecovery) {
-            btnRecovery.addEventListener("click", () => {
-                this.engine.requestRecovery();
-            });
+        const playPause = document.getElementById(
+            "btn-sim-play-pause"
+        );
+
+        if (playPause) {
+
+            playPause.textContent = "Pause Simulation";
+
+            playPause.addEventListener(
+                "click",
+                () => this.pauseSimulation()
+            );
         }
 
-        // Clear All Faults Button
-        const btnClearFaults = document.getElementById("btn-clear-all-faults");
-        if (btnClearFaults) {
-            btnClearFaults.addEventListener("click", () => {
-                this.engine.clearAllFaults();
-            });
+        const resetButton = document.getElementById(
+            "btn-sim-reset"
+        );
+
+        if (resetButton) {
+
+            resetButton.title =
+                "Reset the digital-twin demonstration session.";
+
+            resetButton.addEventListener(
+                "click",
+                () => this.resetSimulation()
+            );
         }
 
-        // Balancing Mode Toggle Buttons
-        document.querySelectorAll("[data-balancing-mode]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const mode = btn.getAttribute("data-balancing-mode");
-                this.engine.balancingMode = mode;
-                document.querySelectorAll("[data-balancing-mode]").forEach(b => b.classList.remove("active"));
-                btn.classList.add("active");
+        // Fault injection is available only in the
+        // synthetic demonstration environment.
+
+        document.querySelectorAll(
+            "[data-fault-inject]"
+        ).forEach(button => {
+
+            button.disabled = false;
+
+            button.title =
+                "Injects a simulated fault into the digital twin.";
+
+            button.addEventListener("click", () => {
+
+                if (
+                    this.engine.dataMode !== "SIMULATION"
+                ) {
+
+                    console.warn(
+                        "[BMS] Fault injection is disabled in external measurement mode."
+                    );
+
+                    return;
+                }
+
+                const faultType =
+                    button.dataset.faultInject;
+
+                const cellIndex = Number(
+                    button.dataset.cellIndex || 8
+                );
+
+                const result = this.engine.injectFault(
+                    faultType,
+                    { cellIndex }
+                );
+
+                if (!result.accepted) {
+
+                    console.warn(
+                        "[BMS] Fault injection rejected:",
+                        result.reason
+                    );
+
+                    return;
+                }
+
+                this.refreshDashboard();
             });
         });
 
-        // Fault Injection Buttons
-        document.querySelectorAll("[data-fault-inject]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const fault = btn.getAttribute("data-fault-inject");
-                const cell = parseInt(btn.getAttribute("data-fault-cell") || "7");
-                this.engine.injectFault(fault, { cellIndex: cell });
-            });
-        });
+        // Clear faults.
 
-        // CAN Bus Pause / Clear
-        const btnCanPause = document.getElementById("btn-can-pause");
-        if (btnCanPause) {
-            btnCanPause.addEventListener("click", () => {
-                this.canMonitor.paused = !this.canMonitor.paused;
-                btnCanPause.textContent = this.canMonitor.paused ? "Resume Traffic" : "Pause Monitor";
-            });
-        }
-        const btnCanClear = document.getElementById("btn-can-clear");
-        if (btnCanClear) {
-            btnCanClear.addEventListener("click", () => this.canMonitor.clear());
+        const clearFaultButton = document.getElementById(
+            "btn-clear-all-faults"
+        );
+
+        if (clearFaultButton) {
+
+            clearFaultButton.disabled = false;
+
+            clearFaultButton.title =
+                "Clear simulated demonstration faults.";
+
+            clearFaultButton.addEventListener(
+                "click",
+                () => {
+
+                    if (
+                        this.engine.dataMode !== "SIMULATION"
+                    ) {
+                        return;
+                    }
+
+                    this.engine.clearAllFaults();
+
+                    this.refreshDashboard();
+                }
+            );
         }
 
-        // CSV Export Button
-        const btnExportCsv = document.getElementById("btn-export-csv");
-        if (btnExportCsv) {
-            btnExportCsv.addEventListener("click", () => this.exportTelemetryCSV());
+        // Recovery sequence.
+
+        const recoveryButton = document.getElementById(
+            "btn-request-recovery"
+        );
+
+        if (recoveryButton) {
+
+            recoveryButton.disabled = false;
+
+            recoveryButton.title =
+                "Run the digital-twin recovery demonstration.";
+
+            recoveryButton.addEventListener(
+                "click",
+                () => {
+
+                    const result =
+                        this.engine.requestRecovery();
+
+                    if (!result.accepted) {
+
+                        console.warn(
+                            "[BMS] Recovery rejected:",
+                            result.reason
+                        );
+                    }
+
+                    this.refreshDashboard();
+                }
+            );
         }
 
-        // Examination Scenario Start Buttons
-        document.querySelectorAll("[data-scenario-start]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const sId = btn.getAttribute("data-scenario-start");
-                this.runScenario(sId);
-            });
-        });
-        const btnStopScenario = document.getElementById("btn-stop-scenario");
-        if (btnStopScenario) {
-            btnStopScenario.addEventListener("click", () => {
-                this.scenarios.stopScenario();
-                document.getElementById("scenario-banner").style.display = "none";
-            });
+        // No physical emergency-stop interface exists.
+        // Do not represent a dashboard button as a real
+        // emergency stop.
+
+        const emergencyStop = document.getElementById(
+            "btn-d-estop"
+        );
+
+        if (emergencyStop) {
+
+            emergencyStop.disabled = true;
+
+            emergencyStop.title =
+                "Physical emergency stop is not connected.";
+        }
+
+        // Trip calculation requires a validated energy
+        // consumption model and usable capacity.
+
+        const tripButton = document.getElementById(
+            "btn-trip-calc"
+        );
+
+        if (tripButton) {
+
+            tripButton.disabled = true;
+
+            tripButton.title =
+                "Trip prediction requires validated consumption and capacity data.";
+        }
+
+        const exportButton = document.getElementById(
+            "btn-export-csv"
+        );
+
+        if (exportButton) {
+
+            exportButton.addEventListener(
+                "click",
+                () => this.exportTelemetryCSV()
+            );
         }
     }
 
-    /**
-     * Architecture interactive block clicks.
-     */
-    _setupArchitectureInteractions() {
-        document.querySelectorAll(".arch-block").forEach(block => {
-            block.addEventListener("click", () => {
-                const blockKey = block.getAttribute("data-arch-block");
-                this.openArchitectureModal(blockKey);
-            });
-        });
-    }
+    // ======================================================
+    // MAIN UI UPDATE
+    // ======================================================
 
-    /**
-     * Main update routine invoked each simulation tick (100 ms).
-     */
-    _updateUI(t) {
-        // 1. Top Navbar Badges
-        this._updateNavbarBadges(t);
+    _updateUI(telemetry) {
 
-        // 2. Main KPI Cards (Overview)
-        this._updateKPICards(t);
-
-        // 3. 16-Cell Visual Rack
-        this._updateCellRack(t);
-
-        // 4. Contactor & BDU Schematic View
-        this._updateBDUView(t);
-
-        // 5. Active Balancing View
-        this._updateBalancingView(t);
-
-        // 6. Estimation & AI View
-        this._updateEstimationView(t);
-
-        // 7. CAN Communication Monitor Table
-        this._updateCANMonitorView(t);
-
-        // 8. Event Timeline Feed
-        this._updateTimelineFeed(t);
-
-        // 9. Update Real-Time Charts
-        this._updateCharts(t);
-
-        // 10. Update Cell Detail Modal if open
-        this._updateCellDetailModal(t);
-    }
-
-    _updateNavbarBadges(t) {
-        // System State
-        const stateEl = document.getElementById("nav-system-state");
-        if (stateEl) {
-            stateEl.textContent = t.bdu.state;
-            stateEl.className = `status-badge state-${t.bdu.state.toLowerCase()}`;
+        if (!telemetry || !telemetry.pack) {
+            return;
         }
 
-        // Operating Mode
-        const modeEl = document.getElementById("nav-operating-mode");
-        if (modeEl) {
-            modeEl.textContent = t.bdu.operatingMode;
-            modeEl.className = `status-badge mode-${t.bdu.operatingMode.toLowerCase()}`;
-        }
+        this._updateStatusBar(telemetry);
 
-        // Safety State (SOS)
-        const sosEl = document.getElementById("nav-sos-state");
-        if (sosEl) {
-            sosEl.textContent = `SOS: ${t.sos.state}`;
-            sosEl.className = `status-badge sos-${t.sos.state.toLowerCase()}`;
-        }
+        this._updateKPICards(telemetry);
 
-        // Hardware Permit Gate
-        const permitEl = document.getElementById("nav-bms-permit");
-        if (permitEl) {
-            permitEl.textContent = t.bdu.bmsPermit ? "BMS_PERMIT: HIGH" : "BMS_PERMIT: TRIP (LOW)";
-            permitEl.className = `status-pill ${t.bdu.bmsPermit ? "pill-green" : "pill-red animate-pulse"}`;
-        }
+        this._updateSubsystems(telemetry);
+
+        this._updateCellRack(telemetry);
+
+        this._updateBDUView(telemetry);
+
+        this._updateCharts(telemetry);
+
+        this._updateTimelineFeed(telemetry);
+
+        this._updateDriverView(telemetry);
+
+        this._updateAnalyticsView(telemetry);
+
+        this._updateSOCStatus(telemetry);
+
+        this._updateSystemStatus(telemetry);
     }
 
-    _updateKPICards(t) {
-        const p = t.pack;
-        const b = t.bdu;
+    _updateSubsystems(telemetry) {
+        const tmu = telemetry.tmu || {};
+        const imd = telemetry.imd || {};
+        const sensorGate = telemetry.sensorGate || {};
+        const precharge = telemetry.precharge || {};
+        const passport = telemetry.passport || {};
+        const bdu = telemetry.bdu || {};
 
-        this._setText("kpi-pack-voltage", `${p.voltage_v.toFixed(1)} V`);
-        this._setText("kpi-pack-current", `${p.current_a.toFixed(1)} A`);
-        this._setText("kpi-pack-power", `${(p.power_w / 1000.0).toFixed(2)} kW`);
-        this._setText("kpi-soc", `${p.soc_percent.toFixed(1)}%`);
-        this._setText("kpi-soh", `${p.soh_percent.toFixed(1)}%`);
-        this._setText("kpi-energy", `${(p.energy_wh / 1000.0).toFixed(2)} kWh`);
-        this._setText("kpi-rul", `${p.rul_cycles} cycles`);
-        this._setText("kpi-cell-avg", `${p.avgCellV.toFixed(3)} V`);
-        this._setText("kpi-cell-delta", `${(p.deltaCellV * 1000).toFixed(1)} mV`);
-        this._setText("kpi-pack-temp", `${p.maxTemp_c.toFixed(1)} °C`);
+        this._setText("sub-tmu-status", tmu.status || "--");
+        this._setText("sub-tmu-deltat", this._format(tmu.deltaT_c, 2, " °C"));
+        this._setText("sub-tmu-cooling", this._isValid(tmu.coolingDemandPct) ? `${tmu.coolingDemandPct}%` : "--");
+        this._setText("sub-tmu-derating", this._format(tmu.deratingFactor, 2, "x"));
 
-        // Update KPI card state indicators
-        const socBar = document.getElementById("bar-soc-fill");
-        if (socBar) socBar.style.width = `${p.soc_percent}%`;
-        const sohBar = document.getElementById("bar-soh-fill");
-        if (sohBar) sohBar.style.width = `${p.soh_percent}%`;
+        this._setText("sub-imd-status", imd.status || "--");
+        this._setText("sub-imd-res", this._format(imd.isolationResistance_kohm, 1, " kΩ"));
+        this._setText("sub-imd-opv", this._format(imd.ohmPerVolt, 0, " Ω/V"));
+        this._setText("sub-imd-hvil", imd.hvilStatus || "--");
+
+        this._setText("sub-sensor-status", sensorGate.status || "--");
+        this._setText("sub-sensor-plausible", sensorGate.plausible === true ? "YES" : sensorGate.plausible === false ? "NO" : "--");
+        this._setText(
+            "sub-sensor-openwire",
+            Array.isArray(sensorGate.openWireCells) && sensorGate.openWireCells.length > 0
+                ? `Cells ${sensorGate.openWireCells.join(", ")}`
+                : "None"
+        );
+
+        this._setText("sub-pre-state", precharge.state || "--");
+        this._setText("sub-pre-vbus", this._format(precharge.busVoltage_v, 1, " V"));
+
+        this._setText("sub-pass-id", passport.packId || "--");
+        this._setText("sub-pass-cycles", this._format(passport.equivalentFullCycles, 4));
+        this._setText(
+            "sub-pass-ah",
+            `${this._format(passport.totalDischargedAh, 2, " Ah dis")} / ${this._format(passport.totalChargedAh, 2, " Ah chg")}`
+        );
+        this._setText("sub-pass-faults", passport.totalFaultEvents !== undefined ? String(passport.totalFaultEvents) : "--");
+
+        this._setText("sub-arch-bdu", bdu.state || "--");
+        this._setText("sub-arch-can", this.canBus ? this.canBus.busStatus : "UNKNOWN");
     }
 
-    _updateCellRack(t) {
-        const container = document.getElementById("cell-rack-container");
+    // ======================================================
+    // STATUS BAR
+    // ======================================================
+
+    _updateStatusBar(telemetry) {
+
+        const source = this._getDataSource(telemetry);
+
+        this._setText(
+            "status-data-source",
+            source
+        );
+
+        const monitoringStatus =
+            this.isRunning
+                ? "Simulation running"
+                : "Simulation paused";
+
+        this._setText(
+            "status-monitoring",
+            monitoringStatus
+        );
+    }
+
+    _updateSystemStatus(telemetry) {
+
+        const sos = telemetry.sos || {};
+
+        const diagnostics = telemetry.diagnostics || {};
+
+        const bdu = telemetry.bdu || {};
+
+        const sosState = sos.state || "UNKNOWN";
+
+        const bduState = bdu.state || "UNKNOWN";
+
+        this._setStatus(
+            "status-sos",
+            `SOS: ${sosState}`,
+            sosState.toLowerCase()
+        );
+
+        this._setStatus(
+            "status-bdu",
+            `BDU: ${bduState}`,
+            bduState.toLowerCase()
+        );
+
+        const canState = this.canBus
+            ? this.canBus.busStatus
+            : (diagnostics.canStatus || "UNKNOWN");
+
+        this._setStatus(
+            "status-can",
+            `CAN: ${canState}`,
+            canState.toLowerCase()
+        );
+    }
+
+    // ======================================================
+    // SOC AI STATUS
+    // ======================================================
+
+    _updateSOCStatus(telemetry) {
+
+        const soc = telemetry.ai?.soc || {};
+
+        const status = soc.status || "UNAVAILABLE";
+
+        const predictions =
+            Array.isArray(soc.predictions)
+                ? soc.predictions
+                : [];
+
+        const labels = {
+
+            AVAILABLE: "AI SOC: Research estimate",
+
+            PARTIAL: "AI SOC: Partial results",
+
+            INPUTS_UNAVAILABLE:
+                "AI SOC: Required inputs unavailable",
+
+            AI_DISCONNECTED:
+                "AI SOC: Backend disconnected",
+
+            INFERENCE_FAILED:
+                "AI SOC: Inference failed",
+
+            UNAVAILABLE:
+                "AI SOC: Unavailable"
+        };
+
+        const element = document.getElementById(
+            "kpi-soc"
+        );
+
+        if (element) {
+
+            element.title =
+                `${labels[status] || `AI SOC: ${status}`}. ` +
+                `Valid cell predictions: ${predictions.length}. ` +
+                "Research only; not safety-authorized.";
+
+            element.dataset.status =
+                status.toLowerCase();
+        }
+
+        this._setText(
+            "ai-soc-status",
+            labels[status] || status
+        );
+
+        this._setText(
+            "ai-soc-count",
+            `${predictions.length}/16 cells`
+        );
+    }
+
+    // ======================================================
+    // KPI CARDS
+    // ======================================================
+
+    _updateKPICards(telemetry) {
+
+        const pack = telemetry.pack;
+
+        const source = this._getDataSource(telemetry);
+
+        this._setText(
+            "kpi-pack-voltage",
+            this._format(pack.voltage_v, 1, " V")
+        );
+
+        this._setText(
+            "kpi-pack-current",
+            this._format(pack.current_a, 1, " A")
+        );
+
+        this._setText(
+            "kpi-pack-power",
+            this._format(
+                this._isValid(pack.power_w)
+                    ? pack.power_w / 1000
+                    : null,
+                2,
+                " kW"
+            )
+        );
+
+        // Prefer AI SOC when available.
+        // Otherwise display the clearly labelled reference SOC.
+
+        const displayedSOC =
+            this._isValid(pack.soc_ai_percent)
+                ? pack.soc_ai_percent
+                : pack.soc_percent;
+
+        this._setText(
+            "kpi-soc",
+            this._format(displayedSOC, 1, "%")
+        );
+
+        const socElement = document.getElementById(
+            "kpi-soc"
+        );
+
+        if (socElement) {
+
+            socElement.title =
+                this._isValid(pack.soc_ai_percent)
+                    ? "Trained SOC AI prediction. Research-only."
+                    : `Reference SOC. Source: ${pack.soc_source || source}`;
+        }
+
+        this._setText(
+            "kpi-soh",
+            this._format(pack.soh_percent, 1, "%")
+        );
+
+        this._setText(
+            "kpi-pack-temp",
+            this._format(pack.maxTemp_c, 1, " °C")
+        );
+
+        this._setText(
+            "kpi-cell-delta",
+            this._format(
+                this._isValid(pack.deltaCellV)
+                    ? pack.deltaCellV * 1000
+                    : null,
+                1,
+                " mV"
+            )
+        );
+
+        this._setText(
+            "kpi-rul",
+            this._format(pack.rul_cycles, 0, " cycles")
+        );
+
+        this._setText(
+            "kpi-data-source",
+            source
+        );
+    }
+
+    // ======================================================
+    // CELL RACK
+    // ======================================================
+
+    _updateCellRack(telemetry) {
+
+        const container = document.getElementById(
+            "cell-rack-container"
+        );
+
         if (!container) return;
 
-        // Render 16 cells if not already built
-        if (container.children.length !== 16) {
+        const cellCount = 16;
+
+        if (container.children.length !== cellCount) {
+
             container.innerHTML = "";
-            for (let i = 1; i <= 16; i++) {
-                const cellCard = document.createElement("div");
-                cellCard.className = "cell-card";
-                cellCard.id = `cell-card-${i}`;
-                cellCard.setAttribute("data-cell-index", i);
-                cellCard.innerHTML = `
-                    <div class="cell-header">
-                        <span class="cell-num">CELL ${i}</span>
-                        <span class="cell-badge" id="cell-badge-${i}">NOMINAL</span>
-                    </div>
-                    <div class="cell-voltage-display" id="cell-volt-${i}">3.320 V</div>
-                    <div class="cell-bar-track">
-                        <div class="cell-bar-fill" id="cell-bar-${i}" style="width: 85%;"></div>
-                    </div>
-                    <div class="cell-footer">
-                        <span class="cell-temp" id="cell-temp-${i}">25.0°C</span>
-                        <span class="cell-bal" id="cell-bal-${i}"><i class="icon-balance"></i></span>
-                    </div>
+
+            for (let i = 1; i <= cellCount; i++) {
+
+                const card = document.createElement("div");
+
+                card.className = "cell-card";
+
+                card.id = `cell-card-${i}`;
+
+                card.innerHTML = `
+                    <div class="cell-header">Cell ${i}</div>
+                    <div class="cell-voltage-display" id="cell-volt-${i}">--</div>
+                    <div class="cell-badge" id="cell-badge-${i}">NO DATA</div>
+                    <div class="cell-temp" id="cell-temp-${i}">--</div>
                 `;
-                cellCard.addEventListener("click", () => this.openCellDetailModal(i));
-                container.appendChild(cellCard);
+
+                container.appendChild(card);
             }
         }
 
-        // Update each cell card
-        t.cells.forEach(c => {
-            const card = document.getElementById(`cell-card-${c.index}`);
-            const voltEl = document.getElementById(`cell-volt-${c.index}`);
-            const barEl = document.getElementById(`cell-bar-${c.index}`);
-            const tempEl = document.getElementById(`cell-temp-${c.index}`);
-            const badgeEl = document.getElementById(`cell-badge-${c.index}`);
-            const balEl = document.getElementById(`cell-bal-${c.index}`);
+        const cells = Array.isArray(telemetry.cells)
+            ? telemetry.cells
+            : [];
 
-            if (isNaN(c.voltage_v)) {
-                voltEl.textContent = "DISCONNECT";
-                card.className = "cell-card card-fault animate-pulse";
-                badgeEl.textContent = "OPEN WIRE";
-                badgeEl.className = "cell-badge badge-red";
+        const simulated = this._isSimulation(telemetry);
+
+        for (let i = 1; i <= cellCount; i++) {
+
+            const cell = cells.find(
+                item => item.index === i
+            );
+
+            const voltageElement =
+                document.getElementById(`cell-volt-${i}`);
+
+            const temperatureElement =
+                document.getElementById(`cell-temp-${i}`);
+
+            const badgeElement =
+                document.getElementById(`cell-badge-${i}`);
+
+            const card =
+                document.getElementById(`cell-card-${i}`);
+
+            if (!cell) {
+
+                if (voltageElement) {
+                    voltageElement.textContent = "--";
+                }
+
+                if (temperatureElement) {
+                    temperatureElement.textContent = "--";
+                }
+
+                if (badgeElement) {
+                    badgeElement.textContent = "NO DATA";
+                    badgeElement.className = "cell-badge";
+                }
+
+                if (card) {
+                    card.classList.remove(
+                        "card-fault",
+                        "card-balancing"
+                    );
+                }
+
+                continue;
+            }
+
+            if (voltageElement) {
+
+                voltageElement.textContent =
+                    this._format(
+                        cell.voltage_v,
+                        3,
+                        " V"
+                    );
+            }
+
+            if (temperatureElement) {
+
+                temperatureElement.textContent =
+                    this._format(
+                        cell.temperature_c,
+                        1,
+                        " °C"
+                    );
+            }
+
+            if (card) {
+
+                card.classList.remove(
+                    "card-fault",
+                    "card-balancing"
+                );
+            }
+
+            const hasFault =
+                cell.fault === true ||
+                cell.sensorFault === true ||
+                cell.wireBroken === true;
+
+            if (hasFault) {
+
+                if (card) {
+                    card.classList.add("card-fault");
+                }
+
+                if (badgeElement) {
+
+                    badgeElement.textContent = "FAULT";
+
+                    badgeElement.className =
+                        "cell-badge badge-red";
+                }
+
+            } else if (cell.balancing === true) {
+
+                if (card) {
+                    card.classList.add("card-balancing");
+                }
+
+                if (badgeElement) {
+
+                    badgeElement.textContent = "BAL";
+
+                    badgeElement.className =
+                        "cell-badge badge-purple";
+                }
+
+            } else if (
+                this._isValid(cell.voltage_v) ||
+                this._isValid(cell.temperature_c)
+            ) {
+
+                if (badgeElement) {
+
+                    badgeElement.textContent =
+                        simulated ? "SIMULATED" : "MEASURED";
+
+                    badgeElement.className =
+                        simulated
+                            ? "cell-badge"
+                            : "cell-badge badge-green";
+                }
+
             } else {
-                voltEl.textContent = `${c.voltage_v.toFixed(3)} V`;
-                tempEl.textContent = `${c.temperature_c.toFixed(1)}°C`;
-                const normSoc = Math.max(0, Math.min(100, c.soc * 100));
-                barEl.style.width = `${normSoc}%`;
 
-                if (c.voltage_v >= 3.60) {
-                    card.className = "cell-card card-fault";
-                    badgeEl.textContent = "OVERVOLT";
-                    badgeEl.className = "cell-badge badge-red";
-                } else if (c.voltage_v <= 2.00) {
-                    card.className = "cell-card card-fault";
-                    badgeEl.textContent = "UNDERVOLT";
-                    badgeEl.className = "cell-badge badge-red";
-                } else if (c.temperature_c >= 65.0) {
-                    card.className = "cell-card card-fault";
-                    badgeEl.textContent = "OVERTEMP";
-                    badgeEl.className = "cell-badge badge-red";
-                } else if (c.balancing) {
-                    card.className = "cell-card card-balancing";
-                    badgeEl.textContent = "BALANCING";
-                    badgeEl.className = "cell-badge badge-purple";
+                if (badgeElement) {
+
+                    badgeElement.textContent = "NO DATA";
+
+                    badgeElement.className = "cell-badge";
+                }
+            }
+        }
+
+        this._updateDriverCellStrip(cells, cellCount);
+    }
+
+    _updateDriverCellStrip(cells, cellCount) {
+
+        const strip = document.getElementById(
+            "driver-cell-strip"
+        );
+
+        if (!strip) return;
+
+        if (strip.children.length !== cellCount) {
+
+            strip.innerHTML = "";
+
+            for (let i = 0; i < cellCount; i++) {
+
+                const cellElement =
+                    document.createElement("div");
+
+                cellElement.className = "cs-cell";
+
+                strip.appendChild(cellElement);
+            }
+        }
+
+        Array.from(strip.children).forEach(
+            (element, index) => {
+
+                const cell = cells.find(
+                    item => item.index === index + 1
+                );
+
+                element.className = "cs-cell";
+
+                if (!cell) return;
+
+                if (
+                    cell.fault === true ||
+                    cell.sensorFault === true ||
+                    cell.wireBroken === true
+                ) {
+                    element.classList.add("cs-fault");
+                } else if (cell.balancing === true) {
+                    element.classList.add("cs-bal");
                 } else {
-                    card.className = "cell-card";
-                    badgeEl.textContent = "NOMINAL";
-                    badgeEl.className = "cell-badge badge-green";
+                    element.classList.add("cs-ok");
                 }
 
-                // Balancing icon active
-                if (balEl) {
-                    balEl.style.display = c.balancing ? "inline-block" : "none";
-                }
+                const vText = this._format(cell.voltage_v, 3, "V");
+                const tText = this._format(cell.temperature_c, 1, "°C");
+                element.innerHTML = `<strong>C${cell.index}</strong><br>${vText}<br>${tText}`;
+                element.title = `Cell ${cell.index}: ${vText} | ${tText} | SOC ${this._format(cell.soc_percent, 1, "%")}${cell.balancing ? " (Balancing)" : ""}`;
             }
-        });
+        );
     }
 
-    _updateBDUView(t) {
-        const b = t.bdu;
-        const c = b.contactors;
+    // ======================================================
+    // BDU VIEW
+    // ======================================================
 
-        // Contactor Visual Elements
-        this._setContactorElement("contactor-main-pos", c.mainPositive, c.feedbackPos);
-        this._setContactorElement("contactor-main-neg", c.mainNegative, c.feedbackNeg);
-        this._setContactorElement("contactor-precharge", c.precharge, c.feedbackPre);
+    _updateBDUView(telemetry) {
 
-        // Precharge timer & Bus Voltage
-        this._setText("bdu-bus-voltage", `${b.busVoltage_v.toFixed(1)} V`);
-        this._setText("bdu-delta-v", `${b.deltaV_to_bus.toFixed(2)} V`);
-        this._setText("bdu-precharge-elapsed", `${b.prechargeElapsed_s.toFixed(2)} s / 5.0 s`);
-        this._setText("bdu-state-label", b.state);
+        const bdu = telemetry.bdu || {};
 
-        // Bus Bar Highlighting
-        const posBus = document.getElementById("wire-dc-bus-pos");
-        const negBus = document.getElementById("wire-dc-bus-neg");
-        if (posBus && negBus) {
-            const isEnergized = c.mainPositive || c.precharge;
-            posBus.style.stroke = isEnergized ? "#10b981" : "#475569";
-            negBus.style.stroke = c.mainNegative ? "#10b981" : "#475569";
-        }
+        const contactors = bdu.contactors || {};
+
+        this._setText(
+            "bdu-state-label",
+            bdu.state || "UNAVAILABLE"
+        );
+
+        this._setText(
+            "bdu-bus-voltage",
+            this._format(bdu.busVoltage_v, 1, " V")
+        );
+
+        this._setText(
+            "bdu-delta-v",
+            this._format(bdu.deltaV_to_bus, 2, " V")
+        );
+
+        this._setText(
+            "bdu-precharge-elapsed",
+            this._format(bdu.prechargeElapsed_s, 2, " s")
+        );
+
+        this._setText(
+            "contactor-main-pos",
+            typeof contactors.mainPositive === "boolean"
+                ? contactors.mainPositive
+                    ? "CLOSED"
+                    : "OPEN"
+                : "UNKNOWN"
+        );
+
+        this._setText(
+            "contactor-main-neg",
+            typeof contactors.mainNegative === "boolean"
+                ? contactors.mainNegative
+                    ? "CLOSED"
+                    : "OPEN"
+                : "UNKNOWN"
+        );
+
+        this._setText(
+            "contactor-precharge",
+            typeof contactors.precharge === "boolean"
+                ? contactors.precharge
+                    ? "CLOSED"
+                    : "OPEN"
+                : "UNKNOWN"
+        );
+
+        this._setText(
+            "bdu-source",
+            bdu.source || "EXTERNAL FEEDBACK"
+        );
     }
 
-    _setContactorElement(elemId, coilActive, feedback) {
-        const el = document.getElementById(elemId);
-        if (!el) return;
-        const stateBadge = el.querySelector(".switch-state");
-        const contactLine = el.querySelector(".contact-arm");
+    // ======================================================
+    // CHART UPDATES
+    // ======================================================
 
-        if (coilActive) {
-            el.classList.add("contactor-closed");
-            el.classList.remove("contactor-open");
-            if (stateBadge) stateBadge.textContent = "CLOSED";
-            if (contactLine) contactLine.style.transform = "rotate(0deg)";
-        } else {
-            el.classList.add("contactor-open");
-            el.classList.remove("contactor-closed");
-            if (stateBadge) stateBadge.textContent = "OPEN";
-            if (contactLine) contactLine.style.transform = "rotate(-35deg)";
-        }
-    }
+    _updateCharts(telemetry) {
 
-    _updateBalancingView(t) {
-        const bal = t.balancing;
-        this._setText("bal-active-mode", bal.mode);
-        this._setText("bal-status", bal.active ? "BALANCING ACTIVE" : "IDLE");
-        this._setText("bal-total-energy", `${bal.totalEnergy_wh.toFixed(3)} Wh`);
+        const pack = telemetry.pack;
 
-        const transferBox = document.getElementById("active-transfer-details");
-        if (transferBox) {
-            if (bal.active && bal.activeTransfer.sourceCell) {
-                transferBox.innerHTML = `
-                    <div class="active-transfer-flux animate-pulse">
-                        <span class="source-cell">CELL ${bal.activeTransfer.sourceCell} (High)</span>
-                        <span class="flux-arrow"> &rarr; [Flyback Transformer] &rarr; </span>
-                        <span class="target-cell">CELL ${bal.activeTransfer.targetCell} (Low)</span>
-                        <span class="transfer-specs">I: ${bal.activeTransfer.current_a.toFixed(2)} A | P: ${bal.activeTransfer.power_w.toFixed(2)} W | Efficiency: 92%</span>
-                    </div>
-                `;
-            } else {
-                transferBox.innerHTML = `<span class="text-slate-400">Balancing Idle - Cell voltages within configured 15 mV start tolerance window.</span>`;
-            }
-        }
-    }
+        const timestamp = telemetry.time_s;
 
-    _updateEstimationView(t) {
-        const sop = t.sop;
-        this._setText("est-sop-disch-kw", `${(sop.maxDischargePower_w / 1000).toFixed(2)} kW`);
-        this._setText("est-sop-chg-kw", `${(sop.maxChargePower_w / 1000).toFixed(2)} kW`);
-        this._setText("est-sop-disch-a", `${sop.maxDischargeCurrent_a.toFixed(1)} A`);
-        this._setText("est-sop-chg-a", `${sop.maxChargeCurrent_a.toFixed(1)} A`);
-        this._setText("est-sop-derate", `${(sop.deratingFactor * 100).toFixed(0)}%`);
-        this._setText("est-sop-reason", sop.reason);
+        if (!this._isValid(timestamp)) return;
 
-        // Streaming SOC update
-        const avgV = t.pack.avgCellV;
-        const iPack = t.pack.current_a;
-        const avgT = t.pack.avgTemp_c;
-        const mlSoc = this.aiEstimators.updateStreamingSOC(avgV, iPack, avgT, 0.1);
-        this._setText("est-ml-soc", `${mlSoc.soc_percent.toFixed(1)}%`);
-        this._setText("est-ml-dvdt", `${(mlSoc.dv_dt * 1000).toFixed(2)} mV/s`);
-    }
+        if (
+            this.charts.packElectrical &&
+            this._isValid(pack.voltage_v)
+        ) {
 
-    _updateCANMonitorView(t) {
-        const tbody = document.getElementById("can-messages-tbody");
-        if (!tbody) return;
-
-        const messages = this.canMonitor.getMessages().slice(0, 12);
-        tbody.innerHTML = messages.map(m => `
-            <tr>
-                <td class="font-mono text-cyan-400">${m.time_s}s</td>
-                <td class="font-mono font-bold text-amber-400">${m.id}</td>
-                <td class="text-slate-300">${m.name}</td>
-                <td class="text-slate-400 text-xs">${m.sender}</td>
-                <td class="font-mono text-emerald-400 text-xs">${m.hex}</td>
-                <td class="text-slate-200 text-xs">${m.decode}</td>
-            </tr>
-        `).join("");
-
-        // CAN Stats
-        this._setText("can-stat-busload", `${this.canMonitor.busLoadPercent.toFixed(1)}%`);
-        this._setText("can-stat-tx", t.diagnostics.canTx);
-        this._setText("can-stat-rx", t.diagnostics.canRx);
-        this._setText("can-stat-errors", t.diagnostics.canErrors);
-        this._setText("can-stat-status", this.canMonitor.busStatus);
-    }
-
-    _updateTimelineFeed(t) {
-        const feed = document.getElementById("timeline-feed-container");
-        if (!feed) return;
-
-        feed.innerHTML = t.recentEvents.map(e => `
-            <div class="timeline-item timeline-${e.severity.toLowerCase()}">
-                <span class="timeline-time">${e.time_s.toFixed(1)}s [${e.timestamp}]</span>
-                <span class="timeline-badge badge-${e.severity.toLowerCase()}">${e.code}</span>
-                <span class="timeline-desc">${e.description}</span>
-            </div>
-        `).join("");
-    }
-
-    _updateCharts(t) {
-        const p = t.pack;
-        const b = t.bdu;
-        const sop = t.sop;
-
-        if (this.charts.packElectrical) {
             this.charts.packElectrical.pushData({
-                time: t.time_s,
-                packVoltage: p.voltage_v,
-                busVoltage: b.busVoltage_v
-            });
-            this.charts.packElectrical.render();
-        }
 
-        if (this.charts.packCurrent) {
-            this.charts.packCurrent.pushData({
-                time: t.time_s,
-                current: p.current_a
+                time: timestamp,
+
+                packVoltage: pack.voltage_v
             });
-            this.charts.packCurrent.render();
+
+            if (this.currentTab === "tab-overview") {
+
+                this.charts.packElectrical.render();
+            }
         }
 
         if (this.charts.cellVoltages) {
-            this.charts.cellVoltages.pushData({
-                time: t.time_s,
-                maxV: p.maxCellV,
-                avgV: p.avgCellV,
-                minV: p.minCellV
-            });
-            this.charts.cellVoltages.render();
-        }
 
-        if (this.charts.balancingDelta) {
-            this.charts.balancingDelta.pushData({
-                time: t.time_s,
-                deltaMv: p.deltaCellV * 1000.0
-            });
-            this.charts.balancingDelta.render();
-        }
+            const hasStatistics =
+                this._isValid(pack.maxCellV) ||
+                this._isValid(pack.avgCellV) ||
+                this._isValid(pack.minCellV);
 
-        if (this.charts.sopPower) {
-            this.charts.sopPower.pushData({
-                time: t.time_s,
-                maxDischKw: sop.maxDischargePower_w / 1000.0,
-                maxChgKw: sop.maxChargePower_w / 1000.0
-            });
-            this.charts.sopPower.render();
-        }
-    }
+            if (hasStatistics) {
 
-    /**
-     * Cell Detail Modal popup.
-     */
-    openCellDetailModal(cellIndex) {
-        this.selectedCellIndex = cellIndex;
-        const modal = document.getElementById("cell-detail-modal");
-        if (modal) {
-            modal.style.display = "flex";
-            this._updateCellDetailModal(this.engine.getTelemetry());
-        }
-    }
+                this.charts.cellVoltages.pushData({
 
-    closeCellDetailModal() {
-        const modal = document.getElementById("cell-detail-modal");
-        if (modal) modal.style.display = "none";
-    }
+                    time: timestamp,
 
-    _updateCellDetailModal(t) {
-        const modal = document.getElementById("cell-detail-modal");
-        if (!modal || modal.style.display === "none") return;
+                    maxV: pack.maxCellV,
 
-        const cell = t.cells[this.selectedCellIndex - 1];
-        if (!cell) return;
+                    avgV: pack.avgCellV,
 
-        this._setText("modal-cell-title", `Cell ${cell.index} - Diagnostic Telemetry`);
-        this._setText("modal-cell-voltage", isNaN(cell.voltage_v) ? "DISCONNECTED" : `${cell.voltage_v.toFixed(3)} V`);
-        this._setText("modal-cell-temp", `${cell.temperature_c.toFixed(1)} °C`);
-        this._setText("modal-cell-soc", `${(cell.soc * 100).toFixed(1)}%`);
-        this._setText("modal-cell-soh", `${cell.soh.toFixed(1)}%`);
-        this._setText("modal-cell-res", `${cell.resistance_mohm} mOhm`);
-        this._setText("modal-cell-delta", `${cell.deviation_mv} mV vs Pack Avg`);
-        this._setText("modal-cell-bal-status", cell.balancing ? "ACTIVE (Bleed/Transfer)" : "IDLE");
+                    minV: pack.minCellV
+                });
 
-        // Cell Modal Action Buttons
-        const btnInjectCOV = document.getElementById("btn-modal-inject-cov");
-        if (btnInjectCOV) {
-            btnInjectCOV.onclick = () => this.engine.injectFault("CELL_OVERVOLTAGE", { cellIndex: cell.index });
-        }
-        const btnInjectCUV = document.getElementById("btn-modal-inject-cuv");
-        if (btnInjectCUV) {
-            btnInjectCUV.onclick = () => this.engine.injectFault("CELL_UNDERVOLTAGE", { cellIndex: cell.index });
-        }
-        const btnInjectCOT = document.getElementById("btn-modal-inject-cot");
-        if (btnInjectCOT) {
-            btnInjectCOT.onclick = () => this.engine.injectFault("OVERTEMPERATURE", { cellIndex: cell.index });
-        }
-        const btnInjectDisc = document.getElementById("btn-modal-inject-disc");
-        if (btnInjectDisc) {
-            btnInjectDisc.onclick = () => this.engine.injectFault("CELL_DISCONNECT", { cellIndex: cell.index });
-        }
-    }
+                if (this.currentTab === "tab-cells") {
 
-    /**
-     * Architecture Block Modal popup.
-     */
-    openArchitectureModal(blockKey) {
-        const modal = document.getElementById("arch-detail-modal");
-        if (!modal) return;
-
-        const defs = {
-            "pack": {
-                name: "16S LFP Battery Pack",
-                desc: "16 series-connected EVE LF100LA 100Ah Lithium Iron Phosphate cells providing 51.2V nominal (40.0V - 58.4V operating window).",
-                inputs: "Traction charge current from Inverter/Charger, thermal cooling.",
-                outputs: "Traction discharge current, 17 individual sense tap voltages (VC0-VC16), 3 NTC thermistor channels.",
-                components: "16x EVE LF100LA cells, inter-cell busbars, high-current balance harness J30, Molex Micro-Fit sense harness J1.",
-                comms: "Direct physical sense harness to BQ76952 AFE.",
-                faults: "Cell overvoltage, cell undervoltage, internal short, thermal runaway, cell imbalance."
-            },
-            "cmu": {
-                name: "Cell Monitoring Unit (CMU) - AFE Layer",
-                desc: "Texas Instruments BQ76952 16-channel battery monitor and protector IC with 16-bit ADCs and autonomous hardware comparators.",
-                inputs: "Filtered VC0-VC16 cell taps, TS1-TS3 thermistors, differential Kelvin current shunt SRP/SRN.",
-                outputs: "I2C/SPI telemetry to BMU, hardwired ALERT / BMS_PERMIT output, passive balancing bleed control.",
-                components: "TI BQ76952, 16x symmetric 100 Ohm / 220 nF low-pass RC filters, 10 kOhm NTCs, TVS surge diodes.",
-                comms: "Isolated I2C/SPI to ESP32-S3 microcontroller.",
-                faults: "Sense wire disconnection (open tap), ADC saturation, thermal sensor open/short."
-            },
-            "pmu": {
-                name: "Power Management Unit (PMU) - Power Layer",
-                desc: "High-current measurement, energy accumulation, power calculation, and instantaneous overcurrent protection supervisor.",
-                inputs: "Differential voltage across external high-power Kelvin shunt, stack voltage.",
-                outputs: "Calculated pack power (kW), accumulated Ah / kWh, PMU quality state, overcurrent trip flags.",
-                components: "Kelvin shunt interface, 100 Ohm matched filter, software Coulomb counter.",
-                comms: "Direct register read from BQ76952 current ADC.",
-                faults: "Overcurrent charge (OCC), overcurrent discharge (OCD), current sensor saturation, sensor drift."
-            },
-            "bmu": {
-                name: "Battery Management Unit (BMU) - Supervisory Master",
-                desc: "Central supervisory processing controller based on Espressif ESP32-S3 running state estimation, thermal management, contactor sequencing, and AI analytics.",
-                inputs: "CMU voltages, PMU currents, TMU temperatures, VCU commands via CAN bus, operator start/stop requests.",
-                outputs: "Contactor coil enable commands (MAIN+, MAIN-, PRECHARGE), CAN broadcast frames, balancing coordination commands.",
-                components: "ESP32-S3-WROOM-1, ISO1042 isolated CAN transceiver, hardware watchdog timer, TPS1H200A-Q1 driver gates.",
-                comms: "Classic CAN 500 kbit/s, isolated SPI to LTC3300-2, I2C to BQ76952.",
-                faults: "CAN communication loss, supervisory watchdog timeout, memory corruption."
-            },
-            "bdu": {
-                name: "Battery Disconnect Unit (BDU) - Power Isolation",
-                desc: "High-voltage electrical disconnect stage with pre-charge circuit protecting DC-link capacitors and external contactors.",
-                inputs: "12V coil drive commands from BMU, hardwired BMS_PERMIT inhibit from BQ76952, auxiliary contact feedback.",
-                outputs: "High-voltage traction connection to inverter, bus voltage measurement (V_bus).",
-                components: "Main Positive Contactor, Main Negative Contactor, Precharge Contactor, 100 Ohm / 100W Precharge Resistor, 2 mF DC-link capacitor.",
-                comms: "Auxiliary feedback dry contacts to MCU GPIO inputs.",
-                faults: "Precharge timeout, contactor stuck open, contactor welded / stuck closed, feedback mismatch."
-            },
-            "load": {
-                name: "External Traction Inverter / Charger",
-                desc: "High-voltage motor inverter and CC/CV battery charger representing the external electrical powertrain load.",
-                inputs: "51.2V traction power bus from BDU.",
-                outputs: "Drive torque load current, regenerative braking current, charging current.",
-                components: "Traction motor, three-phase inverter, DC fast charger, onboard charger (OBC).",
-                comms: "CAN 500 kbit/s cyclic broadcast with BMU.",
-                faults: "Short circuit, ground fault, uncommanded load surge."
+                    this.charts.cellVoltages.render();
+                }
             }
+        }
+
+        if (this.charts.analyticsSocSoh) {
+
+            const aiSOC = pack.soc_ai_percent;
+
+            if (
+                this._isValid(pack.soc_percent) ||
+                this._isValid(pack.soh_percent) ||
+                this._isValid(aiSOC)
+            ) {
+
+                this.charts.analyticsSocSoh.pushData({
+
+                    time: timestamp,
+
+                    soc: pack.soc_percent,
+
+                    soh: pack.soh_percent,
+
+                    aiSoc: aiSOC
+                });
+
+                if (this.currentTab === "tab-analytics") {
+
+                    this.charts.analyticsSocSoh.render();
+                }
+            }
+        }
+    }
+
+    // ======================================================
+    // EVENT TIMELINE
+    // ======================================================
+
+    _updateTimelineFeed(telemetry) {
+
+        const feed = document.getElementById(
+            "timeline-feed-container"
+        );
+
+        if (!feed) return;
+
+        const events = Array.isArray(telemetry.recentEvents)
+            ? telemetry.recentEvents
+            : [];
+
+        if (events.length === 0) {
+
+            feed.replaceChildren();
+
+            const empty = document.createElement("div");
+
+            empty.className = "timeline-item";
+
+            const description = document.createElement("span");
+
+            description.className = "timeline-desc";
+
+            description.textContent =
+                "No reported events in the current session.";
+
+            empty.appendChild(description);
+
+            feed.appendChild(empty);
+
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+
+        events.forEach(event => {
+
+            const severity = String(
+                event.severity || "INFO"
+            ).toLowerCase();
+
+            const item = document.createElement("div");
+
+            item.className =
+                `timeline-item timeline-${severity}`;
+
+            const time = document.createElement("span");
+
+            time.className = "timeline-time";
+
+            const eventTime =
+                this._isValid(event.simulationTime_s)
+                    ? `${event.simulationTime_s.toFixed(1)} s`
+                    : event.timestamp
+                        ? new Date(event.timestamp).toLocaleTimeString()
+                        : "--";
+
+            time.textContent =
+                `${eventTime} - ${event.code || "EVENT"}`;
+
+            const description = document.createElement("span");
+
+            description.className = "timeline-desc";
+
+            description.textContent =
+                event.description ||
+                "No description provided.";
+
+            item.appendChild(time);
+
+            item.appendChild(description);
+
+            fragment.appendChild(item);
+        });
+
+        feed.replaceChildren(fragment);
+    }
+
+    // ======================================================
+    // DRIVER VIEW
+    // ======================================================
+
+    _updateDriverView(telemetry) {
+
+        const pack = telemetry.pack || {};
+
+        const sop = telemetry.sop || {};
+
+        const displayedSOC =
+            this._isValid(pack.soc_ai_percent)
+                ? pack.soc_ai_percent
+                : pack.soc_percent;
+
+        this._drawSOCGauge(displayedSOC);
+
+        this._setText(
+            "d-soc",
+            this._format(displayedSOC, 1, "%")
+        );
+
+        const bduState = telemetry.bdu?.state || "UNKNOWN";
+        const opMode = telemetry.bdu?.operatingMode || telemetry.mode || this.engine?.operatingMode || "AUTO";
+        const currentA = pack.current_a;
+        let vehicleState = "PARKED";
+        if (bduState === "TRIPPED" || bduState === "FAULT" || bduState === "CONTACTOR_FAULT") {
+            vehicleState = "FAULT (ISOLATED)";
+        } else if (opMode === "CHARGE") {
+            vehicleState = "CHARGING";
+        } else if (opMode === "IDLE" || opMode === "PARK") {
+            vehicleState = "PARKED";
+        } else if (opMode === "DISCHARGE" || opMode === "ACCELERATION" || opMode === "REGEN" || opMode === "AUTO") {
+            vehicleState = "RUNNING (DRIVING)";
+        } else {
+            vehicleState = "IDLE / READY";
+        }
+        this._setText("d-vehicle-state", vehicleState);
+
+        const setBtnActive = (id, active) => {
+            const b = document.getElementById(id);
+            if (!b) return;
+            b.classList.toggle("btn-primary", active);
+            b.classList.toggle("btn-secondary", !active);
+        };
+        setBtnActive("btn-veh-running", vehicleState === "RUNNING (DRIVING)");
+        setBtnActive("btn-veh-parked", vehicleState === "PARKED");
+        setBtnActive("btn-veh-charging", vehicleState === "CHARGING");
+
+        const hasAiSoc = this._isValid(pack.soc_ai_percent);
+        const socForRange = hasAiSoc ? pack.soc_ai_percent : pack.soc_percent;
+        const sohPct = this._isValid(pack.soh_percent) ? pack.soh_percent : 100;
+        const tmuDerate = this._isValid(telemetry.tmu?.deratingFactor) ? telemetry.tmu.deratingFactor : 1.0;
+
+        if (this._isValid(socForRange)) {
+            const usableKwh = 5.12 * (sohPct / 100);
+            const remainingKwh = usableKwh * (socForRange / 100);
+            const weatherFactor = tmuDerate < 1.0 ? 0.85 : 1.0;
+            const lightEvRangeKm = (remainingKwh / 0.015) * weatherFactor;
+            const fullEvRangeKm = ((remainingKwh * 10) / 0.15) * weatherFactor;
+            const basis = hasAiSoc
+                ? "AI SOC (SOC-LFP-SEVILLE-ENSEMBLE)"
+                : "Reference SOC (AI warming up)";
+
+            this._setText("d-range", `${lightEvRangeKm.toFixed(1)} km`);
+            this._setText(
+                "trip-verdict",
+                `16S Pack Remaining: ${remainingKwh.toFixed(2)} / ${usableKwh.toFixed(2)} kWh | Light EV (15 Wh/km): ${lightEvRangeKm.toFixed(1)} km | Full EV (10x 16S = 51.2 kWh @ 150 Wh/km): ${fullEvRangeKm.toFixed(1)} km | Basis: ${basis}`
+            );
+        } else {
+            this._setText("d-range", "--");
+            this._setText("trip-verdict", "No validated range estimate available.");
+        }
+
+        this._setText(
+            "d-energy",
+            this._format(
+                this._isValid(pack.energy_wh)
+                    ? pack.energy_wh / 1000
+                    : null,
+                2,
+                " kWh"
+            )
+        );
+
+        this._setText(
+            "d-voltage",
+            this._format(pack.voltage_v, 1, " V")
+        );
+
+        this._setText(
+            "d-current",
+            this._format(pack.current_a, 1, " A")
+        );
+
+        this._setText(
+            "d-power",
+            this._format(
+                this._isValid(pack.power_w)
+                    ? Math.abs(pack.power_w / 1000)
+                    : null,
+                1,
+                " kW"
+            )
+        );
+
+        const dischargePower =
+            this._isValid(sop.dischargePowerLimit_kw)
+                ? sop.dischargePowerLimit_kw
+                : this._isValid(sop.maxDischargePower_w)
+                    ? sop.maxDischargePower_w / 1000
+                    : null;
+
+        this._setText(
+            "d-sop",
+            this._format(dischargePower, 1, " kW")
+        );
+
+        this._setText(
+            "d-temp",
+            this._format(pack.maxTemp_c, 1, " °C")
+        );
+
+        this._setText(
+            "d-soh",
+            this._format(pack.soh_percent, 1, "%")
+        );
+
+        this._setText(
+            "d-rul",
+            this._format(pack.rul_cycles, 0, " cycles")
+        );
+
+        this._setText(
+            "d-temp-status",
+            this._isValid(pack.maxTemp_c)
+                ? "Available"
+                : "Unavailable"
+        );
+    }
+
+    // ======================================================
+    // SOC GAUGE
+    // ======================================================
+
+    _drawSOCGauge(socPercent) {
+
+        const canvas = document.getElementById(
+            "canvas-soc-gauge"
+        );
+
+        if (!canvas) return;
+
+        const ctx = canvas.getContext("2d");
+
+        if (!ctx) return;
+
+        const width = canvas.width;
+
+        const height = canvas.height;
+
+        const centerX = width / 2;
+
+        const centerY = height / 2;
+
+        const radius = width * 0.35;
+
+        const startAngle = Math.PI * 0.75;
+
+        const endAngle = Math.PI * 2.25;
+
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.beginPath();
+
+        ctx.arc(
+            centerX,
+            centerY,
+            radius,
+            startAngle,
+            endAngle
+        );
+
+        ctx.strokeStyle = "#dddddd";
+
+        ctx.lineWidth = 8;
+
+        ctx.stroke();
+
+        if (!this._isValid(socPercent)) return;
+
+        const soc =
+            Math.max(0, Math.min(100, socPercent)) / 100;
+
+        const fillEnd =
+            startAngle + soc * (endAngle - startAngle);
+
+        const color =
+            soc > 0.5
+                ? "#00aa00"
+                : soc > 0.2
+                    ? "#ff9900"
+                    : "#cc0000";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            centerX,
+            centerY,
+            radius,
+            startAngle,
+            fillEnd
+        );
+
+        ctx.strokeStyle = color;
+
+        ctx.lineWidth = 8;
+
+        ctx.stroke();
+    }
+
+    // ======================================================
+    // ANALYTICS VIEW
+    // ======================================================
+
+    _updateAnalyticsView(telemetry) {
+
+        const pack = telemetry.pack || {};
+
+        this._setText(
+            "analytics-session-time",
+            this._format(telemetry.time_s, 1, " s")
+        );
+
+        if (this._isValid(pack.current_a)) {
+
+            const current = Math.abs(pack.current_a);
+
+            this.peakCurrent =
+                this._isValid(this.peakCurrent)
+                    ? Math.max(this.peakCurrent, current)
+                    : current;
+        }
+
+        this._setText(
+            "an-peak-i",
+            this._format(this.peakCurrent, 1, " A")
+        );
+
+        if (this._isValid(pack.power_w)) {
+
+            const power = Math.abs(pack.power_w);
+
+            this.peakPower =
+                this._isValid(this.peakPower)
+                    ? Math.max(this.peakPower, power)
+                    : power;
+        }
+
+        this._setText(
+            "an-peak-p",
+            this._format(
+                this._isValid(this.peakPower)
+                    ? this.peakPower / 1000
+                    : null,
+                2,
+                " kW"
+            )
+        );
+
+        const diagnostics = telemetry.diagnostics || {};
+
+        this.faultCount =
+            Number.isFinite(diagnostics.faultCount)
+                ? diagnostics.faultCount
+                : Array.isArray(diagnostics.activeFaults)
+                    ? diagnostics.activeFaults.length
+                    : 0;
+
+        this._setText(
+            "an-fault-count",
+            this.faultCount
+        );
+
+        this._setText(
+            "analytics-data-mode",
+            this._getDataSource(telemetry)
+        );
+
+        this._setText(
+            "analytics-equivalent-cycles",
+            this._format(
+                pack.equivalentFullCycles,
+                3
+            )
+        );
+    }
+
+    // ======================================================
+    // TRIP CALCULATOR
+    // ======================================================
+
+    _calcTrip() {
+
+        this._setText(
+            "trip-verdict",
+            "Trip prediction unavailable: validated energy consumption data required."
+        );
+    }
+
+    // ======================================================
+    // CSV EXPORT
+    // ======================================================
+
+    exportTelemetryCSV() {
+
+        const telemetry = this._getTelemetry();
+
+        if (!telemetry || !telemetry.pack) {
+
+            console.warn(
+                "[BMS] No telemetry available for export."
+            );
+
+            return;
+        }
+
+        const pack = telemetry.pack;
+
+        const source = this._getDataSource(telemetry);
+
+        const headers = [
+
+            "Timestamp",
+
+            "Time_s",
+
+            "Data_Source",
+
+            "Pack_Voltage_V",
+
+            "Pack_Current_A",
+
+            "Pack_Power_W",
+
+            "SOC_Reference_percent",
+
+            "SOC_AI_percent",
+
+            "SOH_percent",
+
+            "RUL_cycles",
+
+            "Temperature_C",
+
+            "Cell_Delta_V",
+
+            "SOC_AI_Status"
+        ];
+
+        const values = [
+
+            telemetry.timestamp || "",
+
+            telemetry.time_s,
+
+            source,
+
+            pack.voltage_v,
+
+            pack.current_a,
+
+            pack.power_w,
+
+            pack.soc_percent,
+
+            pack.soc_ai_percent,
+
+            pack.soh_percent,
+
+            pack.rul_cycles,
+
+            pack.maxTemp_c,
+
+            pack.deltaCellV,
+
+            telemetry.ai?.soc?.status || "UNAVAILABLE"
+        ];
+
+        const escapeCSV = value => {
+
+            if (
+                value === null ||
+                value === undefined
+            ) {
+                return "";
+            }
+
+            const text = String(value);
+
+            return `"${text.replace(/"/g, '""')}"`;
         };
 
-        const def = defs[blockKey] || defs["bmu"];
-        this._setText("modal-arch-title", def.name);
-        this._setText("modal-arch-desc", def.desc);
-        this._setText("modal-arch-inputs", def.inputs);
-        this._setText("modal-arch-outputs", def.outputs);
-        this._setText("modal-arch-components", def.components);
-        this._setText("modal-arch-comms", def.comms);
-        this._setText("modal-arch-faults", def.faults);
+        let csv =
+            headers.map(escapeCSV).join(",") + "\n";
 
-        modal.style.display = "flex";
-    }
+        csv +=
+            values.map(escapeCSV).join(",") + "\n";
 
-    closeArchitectureModal() {
-        const modal = document.getElementById("arch-detail-modal");
-        if (modal) modal.style.display = "none";
-    }
+        csv +=
+            "\nCell_Index,Cell_Voltage_V,Cell_Temperature_C,Reference_SOC_percent,AI_SOC_percent,SOH_percent,Cell_Fault,Balancing\n";
 
-    /**
-     * Runs an academic examination scenario.
-     */
-    runScenario(scenarioId) {
-        const banner = document.getElementById("scenario-banner");
-        const titleEl = document.getElementById("scenario-active-title");
-        const stepEl = document.getElementById("scenario-active-step");
+        const cells = Array.isArray(telemetry.cells)
+            ? telemetry.cells
+            : [];
 
-        if (banner) banner.style.display = "flex";
+        cells.forEach(cell => {
 
-        this.scenarios.startScenario(scenarioId, (progress) => {
-            if (titleEl) titleEl.textContent = `Scenario ${progress.scenario.num}: ${progress.scenario.title}`;
-            if (stepEl) stepEl.textContent = `[${progress.elapsedSeconds}s] ${progress.step.desc}`;
+            const row = [
 
-            if (progress.isComplete) {
-                setTimeout(() => {
-                    if (banner) banner.style.display = "none";
-                }, 4000);
-            }
+                cell.index,
+
+                cell.voltage_v,
+
+                cell.temperature_c,
+
+                cell.soc,
+
+                cell.soc_ai_percent,
+
+                cell.soh,
+
+                cell.fault || cell.sensorFault || cell.wireBroken,
+
+                cell.balancing
+            ];
+
+            csv +=
+                row.map(escapeCSV).join(",") + "\n";
         });
-    }
 
-    /**
-     * Telemetry CSV exporter.
-     */
-    exportTelemetryCSV() {
-        const t = this.engine.getTelemetry();
-        let csv = "Time_s,Pack_Voltage_V,Pack_Current_A,Pack_Power_W,SOC_percent,SOH_percent,RUL_cycles,BDU_State,Operating_Mode,Max_Temp_C,Delta_Cell_V\n";
-        
-        // Export currently recorded points
-        csv += `${t.time_s.toFixed(2)},${t.pack.voltage_v.toFixed(2)},${t.pack.current_a.toFixed(2)},${t.pack.power_w.toFixed(2)},${t.pack.soc_percent.toFixed(2)},${t.pack.soh_percent.toFixed(2)},${t.pack.rul_cycles},${t.bdu.state},${t.bdu.operatingMode},${t.pack.maxTemp_c.toFixed(2)},${(t.pack.deltaCellV * 1000).toFixed(2)}\n`;
+        const blob = new Blob(
+            [csv],
+            {
+                type: "text/csv;charset=utf-8;"
+            }
+        );
 
-        const blob = new Blob([csv], { type: "text/csv" });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `bms_16s_telemetry_${Date.now()}.csv`;
-        a.click();
+
+        const anchor = document.createElement("a");
+
+        anchor.href = url;
+
+        anchor.download =
+            `bms_${source.toLowerCase()}_${Date.now()}.csv`;
+
+        document.body.appendChild(anchor);
+
+        anchor.click();
+
+        document.body.removeChild(anchor);
+
         URL.revokeObjectURL(url);
     }
 
-    _setText(id, text) {
-        const el = document.getElementById(id);
-        if (el) el.textContent = text;
-    }
+    // ======================================================
+    // INITIAL RENDER
+    // ======================================================
 
     _renderInitialViews() {
-        // Initial empty state updates
-        this._updateUI(this.engine.getTelemetry());
+
+        this.refreshDashboard();
     }
 }
 
-// Instantiate upon DOM load
-document.addEventListener("DOMContentLoaded", () => {
-    window.BMSApp = new BMSUIController();
-});
+
+// ==========================================================
+// APPLICATION INITIALIZATION
+// ==========================================================
+
+document.addEventListener(
+    "DOMContentLoaded",
+    () => {
+
+        window.BMSApp = new BMSUIController();
+    }
+);

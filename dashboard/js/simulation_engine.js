@@ -1,1085 +1,2586 @@
+
 /**
- * Industry-Grade 16S BMS Digital Twin - Unified Physics & Simulation Engine
- * =========================================================================
- * 
- * Implements a physically consistent 16S Lithium Iron Phosphate (LFP)
- * Battery Management System simulation model, mirroring the project's
- * electrical and algorithmic design:
- * 
- * - Cell Chemistry: EVE LF100LA Version A, 3.2V nominal, 100Ah nominal
- * - First-Order Thevenin Equivalent Circuit Model (ECM):
- *     V_cell,i(t) = OCV(SOC_i(t)) - I_pack(t) * R0_i - V_p,i(t)
- *     dV_p,i/dt = -V_p,i / (R1 * C1) + I_pack / C1  (tau = R1*C1 = 30s)
- * - Load-Side Precharge RC Circuit:
- *     V_bus(t) = V_pack * (1 - exp(-t / (R_pre * C_load)))
- *     R_pre = 100 Ohm, C_load = 2 mF (tau = 0.2s)
- * - Deterministic BDU State Machine:
- *     OPEN -> PRECHARGE -> CLOSED -> FAULT -> RECOVERY -> OPEN
- * - Dynamic State of Power (SOP) Constraints (Voltage, Current, SOC, Temp)
- * - Multi-Factor State of Safety (SOS) Assessment
- * - Passive Balancing (Dissipative Bleed) & Active Balancing (Energy Transfer)
- * - CAN 500 kbit/s Frame Serialization
- * - Complete Sensor Quality Gating & Fault Injection Engine
+ * INTELLIGENT 16S BMS
+ * Synthetic Digital Twin / Demonstration Engine
+ *
+ * MODE:
+ *   - SIMULATION: Generates realistic, internally consistent
+ *                 16S LFP battery telemetry.
+ *   - EXTERNAL:   Accepts externally supplied measurements.
+ *
+ * IMPORTANT:
+ *   All generated telemetry is explicitly labelled SYNTHETIC.
+ *   Protection responses are simulated logic only.
+ *   AI predictions are advisory and RESEARCH_ONLY.
+ *   This engine does not control physical hardware.
  */
 
 class BMSSimulationEngine {
-    constructor() {
-        // Core Constants from EVE LF100LA & Project Specifications
-        this.CELL_COUNT = 16;
-        this.NOMINAL_CAPACITY_AH = 100.0;
-        this.NOMINAL_CELL_VOLTAGE_V = 3.2;
-        this.NOMINAL_PACK_VOLTAGE_V = 51.2;
-        this.CELL_CUTOFF_UV_V = 2.0;    // Protection trip UV
-        this.CELL_WARNING_UV_V = 2.5;   // Disch cutoff / warning UV
-        this.CELL_WARNING_OV_V = 3.65;  // Charge cutoff / warning OV
-        this.CELL_CUTOFF_OV_V = 3.70;   // Protection trip OV (configured at 3.60V in software)
-        this.OVERCURRENT_DISCHARGE_A = 100.0;
-        this.OVERCURRENT_CHARGE_A = -50.0;
-        this.OVERTEMPERATURE_C = 65.0;
-        this.UNDERTEMPERATURE_C = 0.0;
 
-        // ECM Parameters (from lf100la_ecm_assumptions.json)
-        this.R0_OHM = 0.0005; // 0.5 mOhm
-        this.R1_OHM = 0.0002; // 0.2 mOhm
-        this.TAU_S = 30.0;
-        this.C1_F = this.TAU_S / this.R1_OHM; // 150,000 F
+    constructor(options = {}) {
 
-        // BDU Precharge Parameters (from circuit-definition.md)
-        this.R_PRECHARGE_OHM = 100.0;
-        this.C_LOAD_F = 0.002; // 2 mF
-        this.TAU_PRECHARGE_S = this.R_PRECHARGE_OHM * this.C_LOAD_F; // 0.2s
-        this.PRECHARGE_DELTA_V = 2.0; // allowable V_pack - V_bus delta to close main contactors
-        this.PRECHARGE_TIMEOUT_S = 5.0;
+        // --------------------------------------------------
+        // CONFIGURATION
+        // --------------------------------------------------
 
-        // Empirical OCV-SOC Lookup Table (from lf100la_ecm_assumptions.json)
-        this.OCV_TABLE = [
-            [0.00, 2.50],
-            [0.05, 3.00],
-            [0.10, 3.15],
-            [0.20, 3.20],
-            [0.30, 3.22],
-            [0.40, 3.23],
-            [0.50, 3.24],
-            [0.60, 3.25],
-            [0.70, 3.27],
-            [0.80, 3.30],
-            [0.90, 3.36],
-            [1.00, 3.45]
-        ];
+        this.cellCount = options.cellCount || 16;
+        this.chemistry = "LFP";
 
-        // State Machine Definitions
-        this.BDUState = {
-            OPEN: "OPEN",
-            PRECHARGE: "PRECHARGE",
-            CLOSED: "CLOSED",
-            FAULT: "FAULT",
-            RECOVERY: "RECOVERY"
+        this.nominalCellVoltage = 3.2;
+        this.maxCellVoltage = 3.65;
+        this.minCellVoltage = 2.5;
+
+        this.nominalCapacityAh = options.capacityAh || 100;
+
+        this.nominalPackVoltage =
+            this.cellCount * this.nominalCellVoltage;
+
+        this.nominalPackEnergyWh =
+            this.nominalPackVoltage * this.nominalCapacityAh;
+
+        this.maxDischargeCurrentA = 150;
+        this.maxChargeCurrentA = 80;
+
+        this.aiEstimators = options.aiEstimators || null;
+
+        this.maxHistory = options.maxHistory || 10000;
+
+        // --------------------------------------------------
+        // SIMULATION STATE
+        // --------------------------------------------------
+
+        this.dataMode = "SIMULATION";
+        this.simulationEnabled = true;
+        this.isPaused = false;
+
+        this.simulationTime = 0;
+        this.lastWallClock = Date.now();
+
+        this.operatingMode = "AUTO";
+
+        this.measurements = null;
+        this.measurementHistory = [];
+
+        this.measurementCount = 0;
+        this.sessionStartedAt = new Date().toISOString();
+
+        this.events = [];
+        this.faults = new Map();
+
+        this.lastError = null;
+
+        this.totalDischargedAh = 0;
+        this.totalChargedAh = 0;
+
+        this.dischargeEnergyWh = 0;
+        this.chargeEnergyWh = 0;
+
+        this.equivalentFullCycles = 0;
+
+        this.packSOC = options.initialSOC ?? 0.78;
+        this.packSOH = options.initialSOH ?? 97.8;
+
+        this.packCurrent = 0;
+        this.packVoltage = 0;
+        this.packPower = 0;
+
+        this.aiLastInferenceTime = 0;
+        this.aiInferenceInFlight = false;
+
+        this.inferenceResults = {
+            soc: {
+                status: "INPUTS_UNAVAILABLE",
+                predictions: [],
+                errors: [],
+                error: "AI inference has not started."
+            },
+
+            soh: {
+                status: "INPUTS_UNAVAILABLE",
+                prediction: null,
+                error: "Model feature mapping has not been supplied."
+            },
+
+            rul: {
+                status: "INPUTS_UNAVAILABLE",
+                prediction: null,
+                error: "Model feature mapping has not been supplied."
+            }
         };
 
-        this.OperatingMode = {
-            PARK: "PARK",
-            DRIVE: "DRIVE",
-            CHARGE: "CHARGE",
-            FAULT: "FAULT",
-            EMERGENCY_DISCONNECT: "EMERGENCY_DISCONNECT"
-        };
+        this.lastInferenceTime = {};
 
-        // Reset system to clean baseline
-        this.reset();
-    }
+        this.balancingMode = "PASSIVE";
 
-    /**
-     * Initializes or resets the entire simulated BMS state.
-     */
-    reset() {
-        this.simTime_s = 0.0;
-        this.dt_s = 0.1; // 10 Hz simulation step
+        this.bduState = "CLOSED";
 
-        // Operating Requests
-        this.startRequest = false;
-        this.stopRequest = false;
-        this.recoveryRequest = false;
-        this.recoveryHoldCount = 0;
-        this.emergencyDisconnectRequest = false;
-        this.requestedMode = this.OperatingMode.PARK;
-
-        // Hardware Interlocks
-        this.bmsPermit = true; // Hardwired permit from BQ76952
-        this.watchdogActive = true;
-        this.watchdogTimer_s = 0.0;
-        this.auxPowerOk = true;
-
-        // Subsystem Operating States
-        this.bduState = this.BDUState.OPEN;
-        this.operatingMode = this.OperatingMode.PARK;
-        this.prechargeElapsed_s = 0.0;
-        this.busVoltage_v = 0.0;
-
-        // Contactor Physical States
         this.contactors = {
-            mainPositive: false,
-            mainNegative: false,
+            mainPositive: true,
+            mainNegative: true,
             precharge: false,
-            feedbackPos: false,
-            feedbackNeg: false,
-            feedbackPre: false,
-            stuckOpen: { mainPos: false, mainNeg: false, precharge: false },
-            stuckClosed: { mainPos: false, mainNeg: false, precharge: false }
+
+            feedbackPos: true,
+            feedbackNeg: true,
+            feedbackPre: false
         };
 
-        // Balancing Subsystem
-        this.balancingMode = "ACTIVE"; // "ACTIVE" or "PASSIVE" or "NONE"
-        this.balancingActive = false;
-        this.balancingThresholdStart_v = 0.015; // 15 mV start delta
-        this.balancingThresholdStop_v = 0.005;  // 5 mV stop delta
-        this.balancingMaxCurrent_a = 1.0;      // 1.0 A active balance transfer
-        this.cellBalancingFlags = new Array(this.CELL_COUNT).fill(false);
-        this.activeBalancingTransfer = { sourceCell: null, targetCell: null, current_a: 0.0, power_w: 0.0 };
-        this.totalBalancedEnergy_wh = 0.0;
+        this.bmsPermit = true;
 
-        // Cell States (16S)
+        // --------------------------------------------------
+        // CELL INITIALIZATION
+        // --------------------------------------------------
+
         this.cells = [];
-        for (let i = 0; i < this.CELL_COUNT; i++) {
-            // Slight manufacturing variations for realistic imbalance study
-            const socOffset = (i === 6) ? +0.025 : ((i === 11) ? -0.018 : (Math.sin(i * 1.5) * 0.005));
-            const baseSoc = 0.85 + socOffset;
-            const r0Var = this.R0_OHM * (1.0 + (i % 3) * 0.05);
+
+        for (let i = 0; i < this.cellCount; i++) {
+
+            const initialSOC = Math.max(
+                0.05,
+                Math.min(
+                    0.98,
+                    this.packSOC + (Math.random() - 0.5) * 0.018
+                )
+            );
 
             this.cells.push({
+
                 index: i + 1,
-                soc: Math.max(0.05, Math.min(0.98, baseSoc)), // 0..1 fraction
-                soh: 98.5 - (i * 0.15),                       // % capacity retention
-                capacity_ah: this.NOMINAL_CAPACITY_AH * (0.985 - i * 0.0015),
-                resistance_r0: r0Var,
-                polarization_v: 0.0,
-                voltage_v: 3.32,
-                temperature_c: 25.0 + (i >= 6 && i <= 9 ? 1.5 : 0.0), // Center cells slightly warmer
+
+                soc: initialSOC,
+
+                soh: this.packSOH -
+                    Math.random() * 0.4,
+
+                capacityAh:
+                    this.nominalCapacityAh *
+                    (0.985 + Math.random() * 0.03),
+
+                resistanceOhm:
+                    0.0008 + Math.random() * 0.00045,
+
+                voltage_v: 0,
+
+                previousVoltage_v: 0,
+
+                temperature_c:
+                    24 + Math.random() * 2,
+
+                balancing: false,
+
                 wireBroken: false,
+
                 sensorFault: false,
-                faultType: null
+
+                voltageOffset: 0,
+
+                temperatureOffset: 0,
+
+                removedAh: 0,
+
+                chargedAh: 0,
+
+                history: [],
+
+                resistance_mohm: null
             });
         }
 
-        // Pack Electrical States
-        this.packCurrent_a = 0.0; // Positive = Discharge, Negative = Charge
-        this.packVoltage_v = 53.12;
-        this.packPower_w = 0.0;
-        this.packEnergy_wh = 4350.0; // Usable remaining energy
-        this.coulombAccumulator_ah = 0.0;
+        this._refreshCellVoltages(0);
 
-        // Temperatures
-        this.stackTemperatures_c = [25.5, 26.2, 25.8]; // TS1, TS2, TS3 on BQ76952
-        this.boardTemperature_c = 28.4;               // MCU NTC
+        this.packVoltage = this._calculatePackVoltage();
 
-        // Estimations
-        this.soc_percent = 85.0;
-        this.soh_percent = 97.8;
-        this.sop = {
-            maxDischargeCurrent_a: 100.0,
-            maxChargeCurrent_a: 50.0,
-            maxDischargePower_w: 5120.0,
-            maxChargePower_w: 2560.0,
-            dischargeLimitingCell: null,
-            chargeLimitingCell: null,
-            deratingFactor: 1.0,
-            reason: "NORMAL"
-        };
-        this.sos = {
-            state: "NORMAL", // NORMAL, WARNING, FAULT, UNKNOWN
-            reasons: ["NO_MODELED_WARNING_OR_FAULT"]
-        };
-        this.rul_cycles = 2450; // Remaining useful cycles to 80% SOH
-
-        // Sensor & Communication Health
-        this.sensorQuality = "VALID";
-        this.pmuQuality = "VALID";
-        this.tmuState = "NORMAL";
-        this.insulationState = "NORMAL";
-        this.insulationResistance_kohm = 2500.0; // > 500 Ohm/V
-        this.canBusActive = true;
-        this.canDropFault = false;
-        this.canTxCounter = 0;
-        this.canRxCounter = 0;
-        this.canErrorCounter = 0;
-
-        // Active Fault Registers
-        this.activeFaults = new Set();
-        this.latchedFaults = new Set();
-        this.eventLog = [];
-
-        // Injected Fault Directives
-        this.injectedFaults = {
-            cellOvervoltage: null, // cell index (1..16)
-            cellUndervoltage: null,
-            cellImbalance: null,
-            overcurrentDischarge: false,
-            overcurrentCharge: false,
-            shortCircuit: false,
-            overtemperature: null,
-            undertemperature: null,
-            cellDisconnect: null,
-            tempSensorFault: null,
-            voltageSensorFault: null,
-            currentSensorBias_a: 0.0,
-            canLoss: false,
-            prechargeTimeout: false,
-            contactorStuckOpen: null,
-            contactorStuckClosed: null,
-            insulationFault: false,
-            emergencyStop: false
-        };
-
-        // Compute initial cell voltages from initial states
-        this._updateElectricalState();
-        this._logEvent("SYSTEM_INIT", "BMS Digital Twin Engine Initialized in PARK state", "INFO");
+        this._recordEvent(
+            "DIGITAL_TWIN_STARTED",
+            "16S LFP digital twin initialized.",
+            "INFO"
+        );
     }
 
-    /**
-     * Empirical OCV lookup function with linear interpolation.
-     */
-    getOCV(socFraction) {
-        const soc = Math.max(0.0, Math.min(1.0, socFraction));
-        const table = this.OCV_TABLE;
-        for (let i = 0; i < table.length - 1; i++) {
-            if (soc >= table[i][0] && soc <= table[i + 1][0]) {
-                const ratio = (soc - table[i][0]) / (table[i + 1][0] - table[i][0]);
-                return table[i][1] + ratio * (table[i + 1][1] - table[i][1]);
-            }
+    // ======================================================
+    // GENERAL HELPERS
+    // ======================================================
+
+    _isFinite(value) {
+
+        return (
+            typeof value === "number" &&
+            Number.isFinite(value)
+        );
+    }
+
+    _clamp(value, min, max) {
+
+        return Math.max(min, Math.min(max, value));
+    }
+
+    _random(min, max) {
+
+        return min + Math.random() * (max - min);
+    }
+
+    _round(value, decimals = 3) {
+
+        if (!this._isFinite(value)) {
+            return null;
         }
-        return table[table.length - 1][1];
+
+        const factor = Math.pow(10, decimals);
+
+        return Math.round(value * factor) / factor;
     }
 
-    /**
-     * Injects or clears an engineering fault.
-     */
-    injectFault(faultName, params = {}) {
-        const timestamp = this.simTime_s.toFixed(2);
+    _normaliseMode(mode) {
 
-        switch (faultName) {
-            case "CELL_OVERVOLTAGE":
-                this.injectedFaults.cellOvervoltage = params.cellIndex || 7;
-                this._logEvent("FAULT_INJECTED", `Injected Cell Overvoltage on Cell ${this.injectedFaults.cellOvervoltage} (Simulating 3.82V)`, "CRITICAL");
-                break;
-            case "CELL_UNDERVOLTAGE":
-                this.injectedFaults.cellUndervoltage = params.cellIndex || 4;
-                this._logEvent("FAULT_INJECTED", `Injected Cell Undervoltage on Cell ${this.injectedFaults.cellUndervoltage} (Simulating 1.88V)`, "CRITICAL");
-                break;
-            case "OVERCURRENT_DISCHARGE":
-                this.injectedFaults.overcurrentDischarge = true;
-                this._logEvent("FAULT_INJECTED", `Injected Pack Overcurrent Discharge (145.0 A > 100 A limit)`, "CRITICAL");
-                break;
-            case "OVERCURRENT_CHARGE":
-                this.injectedFaults.overcurrentCharge = true;
-                this._logEvent("FAULT_INJECTED", `Injected Pack Overcurrent Charge (-75.0 A > -50 A limit)`, "CRITICAL");
-                break;
-            case "SHORT_CIRCUIT":
-                this.injectedFaults.shortCircuit = true;
-                this._logEvent("FAULT_INJECTED", `Injected High-Voltage Bus Short Circuit (350 A instantaneous trip)`, "CRITICAL");
-                break;
-            case "OVERTEMPERATURE":
-                this.injectedFaults.overtemperature = params.cellIndex || 8;
-                this._logEvent("FAULT_INJECTED", `Injected Thermal Event on Cell ${this.injectedFaults.overtemperature} (Simulating 72.5°C > 65°C limit)`, "CRITICAL");
-                break;
-            case "UNDERTEMPERATURE":
-                this.injectedFaults.undertemperature = params.cellIndex || 1;
-                this._logEvent("FAULT_INJECTED", `Injected Low Temperature on Cell ${this.injectedFaults.undertemperature} (Simulating -8.0°C)`, "WARNING");
-                break;
-            case "CELL_IMBALANCE":
-                this.injectedFaults.cellImbalance = params.cellIndex || 9;
-                if (this.cells[this.injectedFaults.cellImbalance - 1]) {
-                    this.cells[this.injectedFaults.cellImbalance - 1].soc += 0.08; // induce 8% delta
+        const value = String(mode || "AUTO")
+            .trim()
+            .toUpperCase()
+            .replace(/[\s-]+/g, "_");
+
+        const aliases = {
+
+            DRIVE: "DISCHARGE",
+
+            DRIVING: "DISCHARGE",
+
+            ACCELERATION: "ACCELERATION",
+
+            REGENERATIVE: "REGEN",
+
+            REGENERATIVE_BRAKING: "REGEN",
+
+            CHARGING: "CHARGE",
+
+            DISCHARGING: "DISCHARGE",
+
+            STANDBY: "IDLE"
+        };
+
+        return aliases[value] || value;
+    }
+
+    // ======================================================
+    // AI CONNECTION
+    // ======================================================
+
+    setAIEstimators(estimator) {
+
+        if (!estimator) {
+            throw new Error(
+                "A valid AI estimator instance is required."
+            );
+        }
+
+        this.aiEstimators = estimator;
+
+        this._recordEvent(
+            "AI_CONNECTED",
+            "AI estimator connected to digital twin.",
+            "INFO"
+        );
+
+        return true;
+    }
+
+    _validateAIResult(result) {
+
+        if (
+            !result ||
+            typeof result.prediction !== "number" ||
+            !Number.isFinite(result.prediction)
+        ) {
+            throw new Error("Invalid AI prediction.");
+        }
+
+        return true;
+    }
+
+    _getSOCPercent(result) {
+
+        if (!result) {
+            return null;
+        }
+
+        if (result.unit === "fraction") {
+            return result.prediction * 100;
+        }
+
+        if (result.unit === "%") {
+            return result.prediction;
+        }
+
+        return null;
+    }
+
+    getAIStatus() {
+
+        return {
+
+            soc: structuredClone(
+                this.inferenceResults.soc
+            ),
+
+            soh: structuredClone(
+                this.inferenceResults.soh
+            ),
+
+            rul: structuredClone(
+                this.inferenceResults.rul
+            ),
+
+            lastInferenceTime: {
+                ...this.lastInferenceTime
+            },
+
+            source: "TRAINED_MODEL_INFERENCE",
+
+            quality: "RESEARCH_ONLY",
+
+            safetyAuthorized: false
+        };
+    }
+
+    // ======================================================
+    // LFP CELL VOLTAGE MODEL
+    // ======================================================
+
+    _getOpenCircuitVoltage(soc) {
+
+        const s = this._clamp(soc, 0, 1);
+
+        // Simplified illustrative LFP OCV curve.
+        // This is a demonstration approximation, not
+        // a calibrated electrochemical cell model.
+
+        if (s <= 0.05) {
+            return 2.90 + (s / 0.05) * 0.15;
+        }
+
+        if (s <= 0.15) {
+            return 3.05 + ((s - 0.05) / 0.10) * 0.17;
+        }
+
+        if (s <= 0.85) {
+            return 3.22 + ((s - 0.15) / 0.70) * 0.11;
+        }
+
+        if (s <= 0.95) {
+            return 3.33 + ((s - 0.85) / 0.10) * 0.15;
+        }
+
+        return 3.48 + ((s - 0.95) / 0.05) * 0.12;
+    }
+
+    _refreshCellVoltages(currentA) {
+
+        for (const cell of this.cells) {
+
+            cell.previousVoltage_v = cell.voltage_v;
+
+            const ocv = this._getOpenCircuitVoltage(
+                cell.soc
+            );
+
+            const temperatureFactor =
+                1 + Math.max(0, 25 - cell.temperature_c) * 0.003;
+
+            const effectiveResistance =
+                cell.resistanceOhm * temperatureFactor;
+
+            const polarization =
+                currentA * effectiveResistance;
+
+            const noise = this._random(-0.0015, 0.0015);
+
+            let voltage =
+                ocv - polarization + noise;
+
+            voltage += cell.voltageOffset;
+
+            if (cell.sensorFault || cell.wireBroken) {
+                voltage = null;
+            }
+
+            cell.voltage_v = voltage;
+
+            cell.resistance_mohm =
+                effectiveResistance * 1000;
+        }
+    }
+
+    _calculatePackVoltage() {
+
+        const valid = this.cells
+            .map(cell => cell.voltage_v)
+            .filter(value => this._isFinite(value));
+
+        if (valid.length !== this.cellCount) {
+            return null;
+        }
+
+        return valid.reduce(
+            (sum, value) => sum + value,
+            0
+        );
+    }
+
+    // ======================================================
+    // OPERATING PROFILE
+    // ======================================================
+
+    _getOperatingCurrent() {
+
+        const t = this.simulationTime;
+
+        switch (this.operatingMode) {
+
+            case "IDLE":
+
+                // Parked: BMS quiescent standby (~0.05 A), zero traction load.
+                return 0.05;
+
+            case "CHARGE": {
+
+                // CC-CV LFP charging: 30 A CC below 90% SOC, smooth CV taper above 90%, 0 A at 100%.
+                const soc = this.packSOC;
+                if (soc >= 0.995) {
+                    return 0.0;
                 }
-                this._logEvent("FAULT_INJECTED", `Induced Voltage Imbalance on Cell ${this.injectedFaults.cellImbalance} (+8% SOC deviation)`, "WARNING");
-                break;
-            case "CELL_DISCONNECT":
-                this.injectedFaults.cellDisconnect = params.cellIndex || 12;
-                this._logEvent("FAULT_INJECTED", `Injected Sense Wire Disconnection on Cell ${this.injectedFaults.cellDisconnect} (Open Tap / NaN)`, "CRITICAL");
-                break;
-            case "TEMP_SENSOR_FAULT":
-                this.injectedFaults.tempSensorFault = params.sensor || "TS2";
-                this._logEvent("FAULT_INJECTED", `Injected Temperature Sensor Fault on ${this.injectedFaults.tempSensorFault} (Open Circuit)`, "WARNING");
-                break;
-            case "VOLTAGE_SENSOR_FAULT":
-                this.injectedFaults.voltageSensorFault = params.cellIndex || 5;
-                this._logEvent("FAULT_INJECTED", `Injected Voltage ADC Channel Fault on Cell ${this.injectedFaults.voltageSensorFault}`, "CRITICAL");
-                break;
-            case "CAN_COMMUNICATION_LOSS":
-                this.injectedFaults.canLoss = true;
-                this.canDropFault = true;
-                this._logEvent("FAULT_INJECTED", `Injected Isolated CAN Bus Communication Loss (ISO1042 bus silent)`, "CRITICAL");
-                break;
-            case "PRECHARGE_TIMEOUT":
-                this.injectedFaults.prechargeTimeout = true;
-                this._logEvent("FAULT_INJECTED", `Injected Precharge Resistor Open Circuit / Precharge Timeout`, "CRITICAL");
-                break;
-            case "CONTACTOR_STUCK_OPEN":
-                this.injectedFaults.contactorStuckOpen = params.contactor || "MAIN_POS";
-                this._logEvent("FAULT_INJECTED", `Injected Contactor Stuck Open on ${this.injectedFaults.contactorStuckOpen}`, "CRITICAL");
-                break;
-            case "CONTACTOR_STUCK_CLOSED":
-                this.injectedFaults.contactorStuckClosed = params.contactor || "MAIN_POS";
-                this._logEvent("FAULT_INJECTED", `Injected Contactor Welded / Stuck Closed on ${this.injectedFaults.contactorStuckClosed}`, "CRITICAL");
-                break;
-            case "INSULATION_FAULT":
-                this.injectedFaults.insulationFault = true;
-                this.insulationResistance_kohm = 85.0; // < 500 Ohm/V
-                this._logEvent("FAULT_INJECTED", `Injected Chassis Insulation Fault (85 kOhm < 250 kOhm requirement)`, "CRITICAL");
-                break;
-            case "EMERGENCY_STOP":
-                this.injectedFaults.emergencyStop = true;
-                this.emergencyDisconnectRequest = true;
-                this._logEvent("FAULT_INJECTED", `Operator Asserted Hardware Emergency Stop Button`, "CRITICAL");
-                break;
-            default:
-                break;
-        }
-
-        // Run immediate tick to evaluate and propagate fault
-        this.step(0.01);
-    }
-
-    /**
-     * Clears all active faults and requests recovery.
-     */
-    clearAllFaults() {
-        for (let key in this.injectedFaults) {
-            if (typeof this.injectedFaults[key] === "boolean") {
-                this.injectedFaults[key] = false;
-            } else {
-                this.injectedFaults[key] = null;
+                if (soc >= 0.90) {
+                    const taper = Math.max(0.05, (1.0 - soc) / 0.10);
+                    return -this._round(30.0 * taper, 2);
+                }
+                return -30.0 + this._random(-0.4, 0.4);
             }
+
+            case "DISCHARGE": {
+
+                // Smooth EV drive cycle: cruise (30-45 A), accel (60-80 A), brief regen (-12 A).
+                const phase = t % 30;
+                if (phase < 14) {
+                    return 32.0 + 6.0 * Math.sin(t * 0.4) + this._random(-1.0, 1.0);
+                }
+                if (phase < 22) {
+                    return 62.0 + 10.0 * Math.sin(t * 0.6) + this._random(-1.5, 1.5);
+                }
+                if (phase < 26) {
+                    return -12.0 + this._random(-1.0, 1.0);
+                }
+                return 18.0 + this._random(-1.0, 1.0);
+            }
+
+            case "ACCELERATION":
+
+                return Math.floor(t / 8) % 2 === 0
+                    ? this._random(75, 105)
+                    : this._random(30, 45);
+
+            case "REGEN":
+
+                return Math.floor(t / 6) % 2 === 0
+                    ? -this._random(25, 40)
+                    : -this._random(5, 12);
+
+            case "AUTO":
+
+            default:
+
+                const cycle = t % 60;
+
+                if (cycle < 10) {
+                    return this._random(0, 3);
+                }
+
+                if (cycle < 32) {
+                    return this._random(30, 48);
+                }
+
+                if (cycle < 42) {
+                    return -this._random(22, 38);
+                }
+
+                if (cycle < 50) {
+                    return this._random(55, 85);
+                }
+
+                return this._random(0, 4);
         }
-        this.canDropFault = false;
-        this.insulationResistance_kohm = 2500.0;
-        this.emergencyDisconnectRequest = false;
-
-        // Reset individual cell faults
-        this.cells.forEach(c => {
-            c.wireBroken = false;
-            c.sensorFault = false;
-            c.faultType = null;
-        });
-
-        this.activeFaults.clear();
-        this._logEvent("FAULT_CLEARED", "All injected faults cleared. Requesting BDU recovery sequence.", "INFO");
-        this.requestRecovery();
     }
 
-    /**
-     * Requests operational state change (DRIVE, CHARGE, PARK).
-     */
     setOperatingMode(mode) {
-        if (!Object.values(this.OperatingMode).includes(mode)) return;
-        this.requestedMode = mode;
 
-        if (this.bduState === this.BDUState.FAULT || this.activeFaults.size > 0) {
-            this._logEvent("MODE_REJECTED", `Cannot transition to ${mode}: Active protection fault latched.`, "WARNING");
-            return;
+        const selected = this._normaliseMode(mode);
+
+        const allowed = [
+            "AUTO",
+            "IDLE",
+            "CHARGE",
+            "DISCHARGE",
+            "ACCELERATION",
+            "REGEN"
+        ];
+
+        if (!allowed.includes(selected)) {
+
+            return {
+                accepted: false,
+                reason: `Unsupported operating mode: ${selected}`
+            };
         }
 
-        if (mode === this.OperatingMode.DRIVE || mode === this.OperatingMode.CHARGE) {
-            this.startRequest = true;
-            this.stopRequest = false;
-            this._logEvent("START_REQUESTED", `Operator requested ${mode} mode. Initiating contactor precharge sequence.`, "INFO");
-        } else if (mode === this.OperatingMode.PARK) {
-            this.stopRequest = true;
-            this.startRequest = false;
-            this._logEvent("STOP_REQUESTED", `Operator requested PARK. Opening BDU contactors.`, "INFO");
+        this.operatingMode = selected;
+
+        this.dataMode = "SIMULATION";
+
+        this.simulationEnabled = true;
+
+        this._recordEvent(
+            "OPERATING_MODE_CHANGED",
+            `Digital twin operating mode changed to ${selected}.`,
+            "INFO"
+        );
+
+        return {
+            accepted: true,
+            mode: selected,
+            source: "SYNTHETIC_DIGITAL_TWIN"
+        };
+    }
+
+    // ======================================================
+    // SIMULATION ADVANCEMENT
+    // ======================================================
+
+    step(dt = 0.1) {
+
+        if (!this.simulationEnabled || this.isPaused) {
+            return this.getTelemetry();
         }
-    }
 
-    /**
-     * Operator asserts recovery request to reset latched fault.
-     */
-    requestRecovery() {
-        this.recoveryRequest = true;
-        this.recoveryHoldCount = 0;
-    }
+        const delta = this._clamp(
+            Number(dt) || 0.1,
+            0.01,
+            2
+        );
 
-    /**
-     * Main simulation tick (e.g. 100 ms).
-     */
-    step(dt_s = 0.1) {
-        this.simTime_s += dt_s;
-        this.dt_s = dt_s;
+        this.lastWallClock = Date.now();
 
-        // 1. Process Sensor Measurements & Injected Faults
-        this._processSensors();
-
-        // 2. Evaluate Protection Comparators
-        const newlyDetectedFaults = this._evaluateProtections();
-
-        // 3. Update Hardware Inhibit / Permit Gate
-        this._updateHardwarePermit();
-
-        // 4. Update BDU Contactor State Machine
-        this._updateBDUStateMachine(dt_s);
-
-        // 5. Update Operating Mode Supervisory Controller
-        this._updateOperatingMode();
-
-        // 6. Update Cell Balancing Logic (Passive or Active)
-        this._updateBalancing(dt_s);
-
-        // 7. Update Battery Electrochemical States (ECM & Coulomb Counting)
-        this._updateElectricalState();
-
-        // 8. Update Estimations (SOC, SOH, SOP, SOS, SOE, RUL)
-        this._updateEstimations();
-
-        // 9. Generate CAN Communication Traffic (500 kbit/s Frames)
-        this._updateCANBus();
+        this._advance(delta);
 
         return this.getTelemetry();
     }
 
-    /**
-     * Evaluates all sensor channels against injected conditions.
-     */
-    _processSensors() {
-        this.activeFaults.clear();
-        let sensorQuality = "VALID";
-        let pmuQuality = "VALID";
+    _advance(dt) {
 
-        // Current calculation depending on requested mode and contactors
-        if (this.contactors.mainPositive && this.contactors.mainNegative) {
-            if (this.requestedMode === this.OperatingMode.DRIVE) {
-                this.packCurrent_a = 45.0 + Math.sin(this.simTime_s * 0.5) * 15.0; // Dynamic drive load
-            } else if (this.requestedMode === this.OperatingMode.CHARGE) {
-                this.packCurrent_a = -35.0; // Constant current charge
-            } else {
-                this.packCurrent_a = 0.0;
+        if (this.dataMode !== "SIMULATION") {
+            return;
+        }
+
+        this.simulationTime += dt;
+
+        let current = this._getOperatingCurrent();
+
+        current = this._applyCurrentFaults(current);
+
+        this.packCurrent = current;
+
+        // ----------------------------------------------
+        // Coulomb counting
+        // Positive current = discharge.
+        // Negative current = charge.
+        // ----------------------------------------------
+
+        for (const cell of this.cells) {
+
+            const deltaAh =
+                current * dt / 3600;
+
+            if (current > 0) {
+
+                cell.removedAh += deltaAh;
+
+                cell.soc -=
+                    deltaAh / cell.capacityAh;
+
+            } else if (current < 0) {
+
+                cell.chargedAh += Math.abs(deltaAh);
+
+                cell.soc +=
+                    Math.abs(deltaAh) / cell.capacityAh;
             }
-        } else if (this.contactors.precharge && this.contactors.mainNegative) {
-            // Precharge current through 100 Ohm resistor
-            const deltaV = Math.max(0.0, this.packVoltage_v - this.busVoltage_v);
-            this.packCurrent_a = deltaV / this.R_PRECHARGE_OHM;
+
+            cell.soc = this._clamp(
+                cell.soc,
+                0,
+                1
+            );
+        }
+
+        if (current > 0) {
+
+            this.totalDischargedAh +=
+                current * dt / 3600;
+
         } else {
-            this.packCurrent_a = 0.0;
+
+            this.totalChargedAh +=
+                Math.abs(current) * dt / 3600;
         }
 
-        // Injected Current Faults
-        if (this.injectedFaults.overcurrentDischarge) {
-            this.packCurrent_a = 145.0;
-        } else if (this.injectedFaults.overcurrentCharge) {
-            this.packCurrent_a = -75.0;
-        } else if (this.injectedFaults.shortCircuit) {
-            this.packCurrent_a = 350.0;
+        // ----------------------------------------------
+        // Cell thermal response
+        // ----------------------------------------------
+
+        for (const cell of this.cells) {
+
+            const heatGeneration =
+                current * current * cell.resistanceOhm;
+
+            const cooling =
+                (cell.temperature_c - 25) * 0.045;
+
+            const thermalMass = 4200;
+
+            const temperatureChange =
+                (
+                    heatGeneration -
+                    cooling
+                ) * dt / thermalMass;
+
+            cell.temperature_c += temperatureChange;
+
+            cell.temperature_c +=
+                this._random(-0.003, 0.003);
+
+            cell.temperature_c =
+                this._clamp(
+                    cell.temperature_c,
+                    15,
+                    85
+                );
+
+            cell.temperature_c +=
+                cell.temperatureOffset;
         }
 
-        // Apply Current Sensor Bias if configured
-        if (this.injectedFaults.currentSensorBias_a !== 0.0) {
-            this.packCurrent_a += this.injectedFaults.currentSensorBias_a;
-        }
+        // ----------------------------------------------
+        // Cell balancing
+        // ----------------------------------------------
 
-        // Process Cells
-        for (let i = 0; i < this.CELL_COUNT; i++) {
-            const cell = this.cells[i];
+        this._updateBalancing(current, dt);
 
-            // Injected wire break / ADC fault
-            if (this.injectedFaults.cellDisconnect === cell.index) {
-                cell.wireBroken = true;
-                cell.voltage_v = NaN;
-                sensorQuality = "INVALID";
-                this.activeFaults.add("CELL_SENSE_WIRE_OPEN");
-            } else if (this.injectedFaults.voltageSensorFault === cell.index) {
-                cell.sensorFault = true;
-                cell.voltage_v = 0.0;
-                sensorQuality = "INVALID";
-                this.activeFaults.add("VOLTAGE_SENSOR_FAIL");
-            } else if (this.injectedFaults.cellOvervoltage === cell.index) {
-                cell.voltage_v = 3.82;
-            } else if (this.injectedFaults.cellUndervoltage === cell.index) {
-                cell.voltage_v = 1.88;
-            }
+        // ----------------------------------------------
+        // Electrical measurements
+        // ----------------------------------------------
 
-            // Injected thermal faults
-            if (this.injectedFaults.overtemperature === cell.index) {
-                cell.temperature_c = 72.5;
-            } else if (this.injectedFaults.undertemperature === cell.index) {
-                cell.temperature_c = -8.0;
+        this._refreshCellVoltages(current);
+
+        this.packVoltage = this._calculatePackVoltage();
+
+        this.packPower =
+            this._isFinite(this.packVoltage)
+                ? this.packVoltage * current
+                : null;
+
+        if (this._isFinite(this.packPower)) {
+
+            const energyChange =
+                Math.abs(this.packPower) * dt / 3600;
+
+            if (this.packPower > 0) {
+                this.dischargeEnergyWh += energyChange;
             } else {
-                // Realistic thermal dissipation and I^2*R self heating
-                const i_cell = this.packCurrent_a;
-                const p_loss = Math.pow(i_cell, 2) * cell.resistance_r0;
-                const dT = (p_loss * 0.02 - (cell.temperature_c - 25.0) * 0.01) * this.dt_s;
-                cell.temperature_c += dT;
+                this.chargeEnergyWh += energyChange;
             }
         }
 
-        // Stack Thermistors (TS1: cells 1-5, TS2: cells 6-11, TS3: cells 12-16)
-        this.stackTemperatures_c[0] = Math.max(...this.cells.slice(0, 5).map(c => c.temperature_c));
-        this.stackTemperatures_c[1] = Math.max(...this.cells.slice(5, 11).map(c => c.temperature_c));
-        this.stackTemperatures_c[2] = Math.max(...this.cells.slice(11, 16).map(c => c.temperature_c));
+        this.equivalentFullCycles =
+            this.totalDischargedAh /
+            this.nominalCapacityAh;
 
-        if (this.injectedFaults.tempSensorFault === "TS2") {
-            this.stackTemperatures_c[1] = NaN;
-            sensorQuality = "WARNING";
-            this.activeFaults.add("TEMP_SENSOR_TS2_FAULT");
-        }
+        // Illustrative degradation reference.
+        // This is not an AI prediction or a validated aging model.
 
-        this.sensorQuality = sensorQuality;
-        this.pmuQuality = pmuQuality;
-    }
-
-    /**
-     * Evaluates all protection thresholds and logs classification events.
-     */
-    _evaluateProtections() {
-        const faults = [];
-
-        // Check Cell Voltages
-        for (let cell of this.cells) {
-            if (isNaN(cell.voltage_v)) {
-                faults.push({ code: "CELL_SENSOR_INVALID", cell: cell.index, severity: "CRITICAL", msg: `Cell ${cell.index} sense signal open or NaN` });
-                this.activeFaults.add("CELL_SENSOR_INVALID");
-            } else if (cell.voltage_v >= 3.60) {
-                faults.push({ code: "CELL_OVERVOLTAGE", cell: cell.index, severity: "CRITICAL", msg: `Cell ${cell.index} voltage ${cell.voltage_v.toFixed(3)}V exceeds 3.60V limit` });
-                this.activeFaults.add("CELL_OVERVOLTAGE");
-            } else if (cell.voltage_v <= 2.00) {
-                faults.push({ code: "CELL_UNDERVOLTAGE", cell: cell.index, severity: "CRITICAL", msg: `Cell ${cell.index} voltage ${cell.voltage_v.toFixed(3)}V below 2.00V trip limit` });
-                this.activeFaults.add("CELL_UNDERVOLTAGE");
-            }
-        }
-
-        // Check Imbalance
-        const validVoltages = this.cells.filter(c => !isNaN(c.voltage_v)).map(c => c.voltage_v);
-        if (validVoltages.length > 0) {
-            const deltaV = Math.max(...validVoltages) - Math.min(...validVoltages);
-            if (deltaV >= 0.050) { // 50 mV threshold
-                faults.push({ code: "CELL_IMBALANCE_WARNING", severity: "WARNING", msg: `Cell voltage delta ${(deltaV * 1000).toFixed(1)}mV exceeds 50mV threshold` });
-                this.activeFaults.add("CELL_IMBALANCE_WARNING");
-            }
-        }
-
-        // Check Pack Current
-        if (this.packCurrent_a >= this.OVERCURRENT_DISCHARGE_A) {
-            faults.push({ code: "OVERCURRENT_DISCHARGE", severity: "CRITICAL", msg: `Discharge current ${this.packCurrent_a.toFixed(1)}A exceeds 100A threshold` });
-            this.activeFaults.add("OVERCURRENT_DISCHARGE");
-        } else if (this.packCurrent_a <= this.OVERCURRENT_CHARGE_A) {
-            faults.push({ code: "OVERCURRENT_CHARGE", severity: "CRITICAL", msg: `Charge current ${Math.abs(this.packCurrent_a).toFixed(1)}A exceeds 50A threshold` });
-            this.activeFaults.add("OVERCURRENT_CHARGE");
-        }
-
-        // Check Temperatures
-        for (let cell of this.cells) {
-            if (cell.temperature_c >= this.OVERTEMPERATURE_C) {
-                faults.push({ code: "CELL_OVERTEMPERATURE", cell: cell.index, severity: "CRITICAL", msg: `Cell ${cell.index} temperature ${cell.temperature_c.toFixed(1)}°C exceeds 65°C limit` });
-                this.activeFaults.add("CELL_OVERTEMPERATURE");
-            } else if (cell.temperature_c <= this.UNDERTEMPERATURE_C && this.packCurrent_a < 0) {
-                faults.push({ code: "CELL_UNDERTEMPERATURE_CHARGE", cell: cell.index, severity: "WARNING", msg: `Cell ${cell.index} temp ${cell.temperature_c.toFixed(1)}°C below 0°C charging limit` });
-                this.activeFaults.add("CELL_UNDERTEMPERATURE_CHARGE");
-            }
-        }
-
-        // Check CAN Loss
-        if (this.canDropFault || this.injectedFaults.canLoss) {
-            faults.push({ code: "CAN_COMMUNICATION_LOSS", severity: "CRITICAL", msg: "CAN communication lost: Missing supervisory heartbeat > 2.0s" });
-            this.activeFaults.add("CAN_COMMUNICATION_LOSS");
-        }
-
-        // Check Precharge Timeout
-        if (this.injectedFaults.prechargeTimeout && this.bduState === this.BDUState.PRECHARGE) {
-            faults.push({ code: "PRECHARGE_TIMEOUT", severity: "CRITICAL", msg: "Precharge failed to charge DC bus within 5.0s window" });
-            this.activeFaults.add("PRECHARGE_TIMEOUT");
-        }
-
-        // Check Insulation
-        if (this.insulationResistance_kohm < 250.0) {
-            faults.push({ code: "INSULATION_CRITICAL", severity: "CRITICAL", msg: `Insulation resistance ${this.insulationResistance_kohm.toFixed(0)} kOhm < 250 kOhm limit` });
-            this.activeFaults.add("INSULATION_CRITICAL");
-        }
-
-        // Check Emergency Stop
-        if (this.emergencyDisconnectRequest) {
-            faults.push({ code: "EMERGENCY_STOP", severity: "CRITICAL", msg: "Emergency Disconnect switch opened by operator" });
-            this.activeFaults.add("EMERGENCY_STOP");
-        }
-
-        // Latch any critical faults
-        faults.forEach(f => {
-            if (f.severity === "CRITICAL") {
-                if (!this.latchedFaults.has(f.code)) {
-                    this.latchedFaults.add(f.code);
-                    this._logEvent(f.code, f.msg, f.severity);
-                }
-            }
-        });
-
-        return faults;
-    }
-
-    /**
-     * Hardware permit gate from BQ76952 & MCU Watchdog.
-     */
-    _updateHardwarePermit() {
-        // If any critical hardware protection faults are present, BMS_PERMIT goes low
-        const hasCriticalFault = Array.from(this.activeFaults).some(f =>
-            ["CELL_OVERVOLTAGE", "CELL_UNDERVOLTAGE", "OVERCURRENT_DISCHARGE",
-             "OVERCURRENT_CHARGE", "CELL_OVERTEMPERATURE", "CELL_SENSOR_INVALID",
-             "CAN_COMMUNICATION_LOSS", "INSULATION_CRITICAL", "EMERGENCY_STOP"].includes(f)
+        this.packSOH = Math.max(
+            80,
+            97.8 - this.equivalentFullCycles * 0.004
         );
 
-        this.bmsPermit = !hasCriticalFault && this.auxPowerOk;
-    }
+        this.packSOC = this.cells.reduce(
+            (sum, cell) => sum + cell.soc,
+            0
+        ) / this.cells.length;
 
-    /**
-     * Executes the deterministic BDU Contactor State Machine.
-     */
-    _updateBDUStateMachine(dt_s) {
-        const hasCritical = this.latchedFaults.size > 0 || !this.bmsPermit;
+        // ----------------------------------------------
+        // BDU and protection demonstration logic
+        // ----------------------------------------------
 
-        switch (this.bduState) {
-            case this.BDUState.OPEN:
-                this._setContactorOutputs(false, false, false);
-                this.prechargeElapsed_s = 0.0;
-                this.busVoltage_v = Math.max(0.0, this.busVoltage_v - 5.0 * dt_s); // Natural DC-link bleed
+        this._updateProtectionState();
 
-                if (hasCritical) {
-                    this.bduState = this.BDUState.FAULT;
-                    this._logEvent("BDU_STATE_CHANGE", "BDU transitioned OPEN -> FAULT due to active protection trip", "CRITICAL");
-                } else if (this.startRequest) {
-                    this.bduState = this.BDUState.PRECHARGE;
-                    this.prechargeElapsed_s = 0.0;
-                    this.startRequest = false;
-                    this._logEvent("BDU_STATE_CHANGE", "BDU transitioned OPEN -> PRECHARGE: Closing MAIN- and PRECHARGE contactors", "INFO");
-                }
-                break;
+        // ----------------------------------------------
+        // Store sensor histories
+        // ----------------------------------------------
 
-            case this.BDUState.PRECHARGE:
-                // Energize Main Negative and Precharge Contactors
-                this._setContactorOutputs(false, true, true);
-                this.prechargeElapsed_s += dt_s;
+        this._recordCellHistory();
 
-                // Load-side DC bus voltage evolution: V_bus = V_pack * (1 - exp(-t / tau))
-                if (!this.injectedFaults.prechargeTimeout) {
-                    const chargingFactor = 1.0 - Math.exp(-dt_s / this.TAU_PRECHARGE_S);
-                    this.busVoltage_v += (this.packVoltage_v - this.busVoltage_v) * chargingFactor;
-                } else {
-                    // Precharge failed to charge DC link
-                    this.busVoltage_v = 4.2;
-                }
+        // ----------------------------------------------
+        // Automatic AI inference
+        // ----------------------------------------------
 
-                const deltaV = Math.abs(this.packVoltage_v - this.busVoltage_v);
-
-                if (hasCritical) {
-                    this.bduState = this.BDUState.FAULT;
-                    this._logEvent("BDU_STATE_CHANGE", "BDU PRECHARGE aborted -> FAULT: Protection fault asserted", "CRITICAL");
-                } else if (this.prechargeElapsed_s >= this.PRECHARGE_TIMEOUT_S) {
-                    this.bduState = this.BDUState.FAULT;
-                    this.latchedFaults.add("PRECHARGE_TIMEOUT");
-                    this.activeFaults.add("PRECHARGE_TIMEOUT");
-                    this._logEvent("BDU_FAULT", `Precharge Timeout after ${this.prechargeElapsed_s.toFixed(1)}s (Delta V = ${deltaV.toFixed(2)}V > ${this.PRECHARGE_DELTA_V}V)`, "CRITICAL");
-                } else if (deltaV <= this.PRECHARGE_DELTA_V) {
-                    // Precharge differential reached allowed tolerance! Close Main Positive.
-                    this.bduState = this.BDUState.CLOSED;
-                    this._setContactorOutputs(true, true, false); // Main+, Main-, Precharge off
-                    this._logEvent("BDU_STATE_CHANGE", `BDU PRECHARGE complete (Delta V = ${deltaV.toFixed(2)}V <= ${this.PRECHARGE_DELTA_V}V). Main contactors CLOSED.`, "SUCCESS");
-                }
-                break;
-
-            case this.BDUState.CLOSED:
-                this._setContactorOutputs(true, true, false);
-                this.busVoltage_v = this.packVoltage_v; // Connected to traction load
-
-                if (hasCritical) {
-                    this.bduState = this.BDUState.FAULT;
-                    this._setContactorOutputs(false, false, false);
-                    this._logEvent("BDU_STATE_CHANGE", "BDU transitioned CLOSED -> FAULT: Opening all contactors immediately", "CRITICAL");
-                } else if (this.stopRequest) {
-                    this.bduState = this.BDUState.OPEN;
-                    this.stopRequest = false;
-                    this._setContactorOutputs(false, false, false);
-                    this._logEvent("BDU_STATE_CHANGE", "BDU transitioned CLOSED -> OPEN upon operator request", "INFO");
-                }
-                break;
-
-            case this.BDUState.FAULT:
-                this._setContactorOutputs(false, false, false);
-                this.busVoltage_v = Math.max(0.0, this.busVoltage_v - 15.0 * dt_s);
-
-                // Two-step recovery sequence
-                if (this.activeFaults.size === 0 && this.recoveryRequest) {
-                    this.bduState = this.BDUState.RECOVERY;
-                    this.recoveryHoldCount = 1;
-                    this._logEvent("BDU_STATE_CHANGE", "BDU transitioned FAULT -> RECOVERY (Step 1/2): Faults cleared, verifying latch", "INFO");
-                }
-                break;
-
-            case this.BDUState.RECOVERY:
-                this._setContactorOutputs(false, false, false);
-
-                if (hasCritical || this.activeFaults.size > 0) {
-                    this.bduState = this.BDUState.FAULT;
-                    this.recoveryRequest = false;
-                    this._logEvent("BDU_STATE_CHANGE", "BDU RECOVERY failed -> Returned to FAULT due to recurring abnormal condition", "CRITICAL");
-                } else if (this.recoveryRequest) {
-                    this.recoveryHoldCount++;
-                    if (this.recoveryHoldCount >= 2) {
-                        this.bduState = this.BDUState.OPEN;
-                        this.latchedFaults.clear();
-                        this.recoveryRequest = false;
-                        this._logEvent("BDU_STATE_CHANGE", "BDU RECOVERY successful (Step 2/2). Latched faults reset. System OPEN and ready.", "SUCCESS");
-                    }
-                }
-                break;
-        }
-    }
-
-    /**
-     * Hardware contactor coil outputs with stuck open/closed diagnostics.
-     */
-    _setContactorOutputs(mainPos, mainNeg, precharge) {
-        // Enforce Hardware Permit Interlock: If permit is low, contactor coils cannot energize
-        const permitGated = this.bmsPermit;
-
-        let cmdPos = mainPos && permitGated;
-        let cmdNeg = mainNeg && permitGated;
-        let cmdPre = precharge && permitGated;
-
-        // Apply physical stuck-open / stuck-closed faults
-        if (this.injectedFaults.contactorStuckOpen === "MAIN_POS") cmdPos = false;
-        if (this.injectedFaults.contactorStuckClosed === "MAIN_POS") cmdPos = true;
-
-        this.contactors.mainPositive = cmdPos;
-        this.contactors.mainNegative = cmdNeg;
-        this.contactors.precharge = cmdPre;
-
-        // Auxiliary feedback switches track physical coil state with 50ms delay
-        this.contactors.feedbackPos = cmdPos;
-        this.contactors.feedbackNeg = cmdNeg;
-        this.contactors.feedbackPre = cmdPre;
-    }
-
-    /**
-     * Updates Operating Mode Supervisory Controller.
-     */
-    _updateOperatingMode() {
-        if (this.emergencyDisconnectRequest) {
-            this.operatingMode = this.OperatingMode.EMERGENCY_DISCONNECT;
-        } else if (this.bduState === this.BDUState.FAULT) {
-            this.operatingMode = this.OperatingMode.FAULT;
-        } else if (this.contactors.mainPositive && this.contactors.mainNegative) {
-            this.operatingMode = this.requestedMode;
-        } else {
-            this.operatingMode = this.OperatingMode.PARK;
-        }
-    }
-
-    /**
-     * Active Balancing (Energy Transfer) & Passive Balancing (Bleed).
-     */
-    _updateBalancing(dt_s) {
-        const canBalance = (this.bduState === this.BDUState.CLOSED || this.bduState === this.BDUState.OPEN) &&
-                           this.activeFaults.size === 0 &&
-                           this.stackTemperatures_c.every(t => t < 45.0);
-
-        this.cellBalancingFlags.fill(false);
-        this.activeBalancingTransfer = { sourceCell: null, targetCell: null, current_a: 0.0, power_w: 0.0 };
-
-        if (!canBalance || this.balancingMode === "NONE") {
-            this.balancingActive = false;
-            return;
+        if (
+            this.aiEstimators &&
+            this.simulationTime - this.aiLastInferenceTime >= 5 &&
+            !this.aiInferenceInFlight
+        ) {
+            this._triggerAIInference();
         }
 
-        const validCells = this.cells.filter(c => !isNaN(c.voltage_v));
-        if (validCells.length < 2) return;
+        this.measurementCount++;
 
-        const voltages = validCells.map(c => c.voltage_v);
-        const minV = Math.min(...voltages);
-        const maxV = Math.max(...voltages);
-        const deltaV = maxV - minV;
+        this._recordHistory();
+    }
 
-        if (deltaV >= this.balancingThresholdStart_v) {
-            this.balancingActive = true;
-        } else if (deltaV <= this.balancingThresholdStop_v) {
-            this.balancingActive = false;
-        }
+    _recordCellHistory() {
 
-        if (!this.balancingActive) return;
+        for (const cell of this.cells) {
 
-        if (this.balancingMode === "PASSIVE") {
-            // Passive bleed: dissipate energy from all cells whose voltage > minV + stop_delta
-            for (let cell of validCells) {
-                if (cell.voltage_v - minV > this.balancingThresholdStop_v) {
-                    this.cellBalancingFlags[cell.index - 1] = true;
-                    // I_bleed = V / R_bleed (approx 3.3V / 33 Ohm = 100 mA)
-                    const i_bleed = cell.voltage_v / 33.0;
-                    const dq_ah = (i_bleed * dt_s) / 3600.0;
-                    cell.soc -= dq_ah / cell.capacity_ah;
-                    this.totalBalancedEnergy_wh += (cell.voltage_v * i_bleed * dt_s) / 3600.0;
-                }
-            }
-        } else if (this.balancingMode === "ACTIVE") {
-            // Active Switched-Capacitor / Flyback Transformer Transfer:
-            // Extract energy from highest-voltage cell and inject into lowest-voltage cell
-            const sortedCells = [...validCells].sort((a, b) => b.voltage_v - a.voltage_v);
-            const source = sortedCells[0];
-            const target = sortedCells[sortedCells.length - 1];
+            cell.history.push({
 
-            if (source && target && source.index !== target.index) {
-                this.cellBalancingFlags[source.index - 1] = true;
-                this.cellBalancingFlags[target.index - 1] = true;
+                time_s: this.simulationTime,
 
-                const transferCurrent_a = Math.min(this.balancingMaxCurrent_a, (source.voltage_v - target.voltage_v) / 0.15);
-                const chargeTransferred_ah = (transferCurrent_a * dt_s) / 3600.0;
+                voltage_v: cell.voltage_v,
 
-                // Transfer charge with 92% efficiency (8% transformer / switching loss)
-                source.soc -= chargeTransferred_ah / source.capacity_ah;
-                target.soc += (chargeTransferred_ah * 0.92) / target.capacity_ah;
+                temperature_c: cell.temperature_c
+            });
 
-                const transferPower_w = source.voltage_v * transferCurrent_a;
-                this.activeBalancingTransfer = {
-                    sourceCell: source.index,
-                    targetCell: target.index,
-                    current_a: transferCurrent_a,
-                    power_w: transferPower_w
-                };
-                this.totalBalancedEnergy_wh += (transferPower_w * dt_s) / 3600.0;
+            if (cell.history.length > 100) {
+                cell.history.shift();
             }
         }
     }
 
-    /**
-     * Updates ECM 1-RC terminal voltages and Coulomb counting.
-     */
-    _updateElectricalState() {
-        const dt_s = this.dt_s;
-        let sumVoltage = 0.0;
-        let sumSoc = 0.0;
+    // ======================================================
+    // SOC AI FEATURE ENGINEERING
+    // ======================================================
 
-        // Current flows through all series cells
-        const i_pack = this.packCurrent_a;
+    _buildSOCFeatures(cell) {
 
-        for (let cell of this.cells) {
-            // Coulomb Counting: SOC(t) = SOC(t-1) - (I * dt) / (3600 * Q)
-            if (this.contactors.mainPositive && this.contactors.mainNegative) {
-                const deltaSoc = (i_pack * dt_s) / (3600.0 * cell.capacity_ah);
-                cell.soc = Math.max(0.01, Math.min(1.0, cell.soc - deltaSoc));
-            }
+        const history = cell.history;
 
-            // OCV lookup
-            const ocv = this.getOCV(cell.soc);
-
-            // Polarization Voltage (1-RC Thevenin ECM)
-            // dVp/dt = -Vp / (R1*C1) + I / C1
-            const dVp = ((-cell.polarization_v / this.TAU_S) + (i_pack / this.C1_F)) * dt_s;
-            cell.polarization_v += dVp;
-
-            // Terminal Voltage: V_terminal = OCV - I*R0 - V_p
-            if (!cell.wireBroken && !cell.sensorFault) {
-                // If not overridden by manual fault injection
-                if (this.injectedFaults.cellOvervoltage === cell.index) {
-                    cell.voltage_v = 3.82;
-                } else if (this.injectedFaults.cellUndervoltage === cell.index) {
-                    cell.voltage_v = 1.88;
-                } else {
-                    cell.voltage_v = ocv - (i_pack * cell.resistance_r0) - cell.polarization_v;
-                }
-            }
-
-            sumVoltage += isNaN(cell.voltage_v) ? ocv : cell.voltage_v;
-            sumSoc += cell.soc;
+        if (history.length < 10) {
+            return null;
         }
 
-        this.packVoltage_v = sumVoltage;
-        this.packPower_w = this.packVoltage_v * i_pack;
-        this.soc_percent = (sumSoc / this.CELL_COUNT) * 100.0;
-        this.coulombAccumulator_ah += (i_pack * dt_s) / 3600.0;
-        this.packEnergy_wh = Math.max(0.0, this.packEnergy_wh - (this.packPower_w * dt_s) / 3600.0);
-    }
+        const validHistory = history.filter(
+            item => this._isFinite(item.voltage_v)
+        );
 
-    /**
-     * Dynamic State of Power (SOP), State of Safety (SOS), and RUL Estimations.
-     */
-    _updateEstimations() {
-        // 1. SOP Estimator (Multi-constraint: Voltage endpoints, Current limits, Temp derating)
-        const validVoltages = this.cells.filter(c => !isNaN(c.voltage_v)).map(c => c.voltage_v);
-        const minV = Math.min(...validVoltages);
-        const maxV = Math.max(...validVoltages);
-
-        let derateFactor = 1.0;
-        let reason = "NORMAL";
-
-        // Thermal derating (0.5x if max temp > 50C)
-        const maxTemp = Math.max(...this.stackTemperatures_c);
-        if (maxTemp >= 50.0) {
-            derateFactor *= 0.5;
-            reason = "THERMAL_DERATING";
+        if (validHistory.length < 10) {
+            return null;
         }
 
-        // Low SOC / High SOC derating
-        if (this.soc_percent < 20.0) {
-            const factor = Math.max(0.1, (this.soc_percent - 5.0) / 15.0);
-            derateFactor *= factor;
-            reason = "LOW_SOC_DERATING";
-        } else if (this.soc_percent > 85.0) {
-            reason = "HIGH_SOC_CHARGE_DERATING";
-        }
+        const recent = validHistory.slice(-10);
 
-        // Ohmic constraints: I_disch_limit = (V_min - 2.5V) / R0
-        const vDischHeadroom = Math.max(0.0, minV - 2.5);
-        const vChargeHeadroom = Math.max(0.0, 3.65 - maxV);
+        const voltages = recent.map(
+            item => item.voltage_v
+        );
 
-        const ohmicDischCurrent = (vDischHeadroom / this.R0_OHM) * 0.9;
-        const ohmicChargeCurrent = (vChargeHeadroom / this.R0_OHM) * 0.9;
+        const mean =
+            voltages.reduce(
+                (sum, value) => sum + value,
+                0
+            ) / voltages.length;
 
-        const maxDischA = Math.min(this.OVERCURRENT_DISCHARGE_A, ohmicDischCurrent) * derateFactor;
-        const maxChgA = Math.min(50.0, ohmicChargeCurrent) * (this.soc_percent > 90 ? 0.3 : 1.0);
+        const variance =
+            voltages.reduce(
+                (sum, value) =>
+                    sum + Math.pow(value - mean, 2),
+                0
+            ) / voltages.length;
 
-        this.sop = {
-            maxDischargeCurrent_a: Math.max(0.0, maxDischA),
-            maxChargeCurrent_a: Math.max(0.0, maxChgA),
-            maxDischargePower_w: Math.max(0.0, maxDischA * this.packVoltage_v),
-            maxChargePower_w: Math.max(0.0, maxChgA * this.packVoltage_v),
-            deratingFactor: derateFactor,
-            reason: reason
-        };
+        const previous = validHistory[
+            validHistory.length - 2
+        ];
 
-        // 2. SOS (State of Safety)
-        if (this.activeFaults.size > 0 || this.bduState === this.BDUState.FAULT) {
-            this.sos = {
-                state: "FAULT",
-                reasons: Array.from(this.activeFaults)
-            };
-        } else if (this.sensorQuality === "WARNING" || maxTemp >= 50.0 || this.sop.deratingFactor < 1.0) {
-            this.sos = {
-                state: "WARNING",
-                reasons: ["ELEVATED_TEMPERATURE_OR_DERATING"]
-            };
-        } else {
-            this.sos = {
-                state: "NORMAL",
-                reasons: ["ALL_SYSTEMS_NOMINAL"]
-            };
-        }
+        const latest = validHistory[
+            validHistory.length - 1
+        ];
 
-        // 3. SOH & RUL degradation
-        const avgSoh = this.cells.reduce((acc, c) => acc + c.soh, 0) / this.CELL_COUNT;
-        this.soh_percent = avgSoh;
-        // RUL calculation based on UConn model slope: (SOH - 80%) / (fade rate per cycle)
-        const fadePer1000 = 7.5; // ~7.5% capacity fade per 1000 equivalent full cycles
-        const remainingCapacityLoss = Math.max(0.0, this.soh_percent - 80.0);
-        this.rul_cycles = Math.round((remainingCapacityLoss / fadePer1000) * 1000);
-    }
+        const deltaTime =
+            latest.time_s - previous.time_s;
 
-    /**
-     * Simulates CAN 500 kbit/s bus traffic.
-     */
-    _updateCANBus() {
-        if (!this.canBusActive || this.canDropFault) {
-            this.canErrorCounter++;
-            return;
-        }
-
-        this.canTxCounter += 5; // 5 messages broadcasted every 100ms
-        this.canRxCounter += 2;
-    }
-
-    /**
-     * Appends an event to the chronological timeline.
-     */
-    _logEvent(code, description, severity = "INFO") {
-        const event = {
-            id: this.eventLog.length + 1,
-            time_s: this.simTime_s,
-            timestamp: new Date().toISOString().substring(11, 19),
-            code: code,
-            description: description,
-            severity: severity, // INFO, SUCCESS, WARNING, CRITICAL
-            bduState: this.bduState,
-            operatingMode: this.operatingMode
-        };
-        this.eventLog.unshift(event);
-        if (this.eventLog.length > 200) {
-            this.eventLog.pop();
-        }
-    }
-
-    /**
-     * Returns full system snapshot for UI dashboard consumption.
-     */
-    getTelemetry() {
-        const validCells = this.cells.filter(c => !isNaN(c.voltage_v));
-        const voltages = validCells.map(c => c.voltage_v);
-        const minCellV = voltages.length ? Math.min(...voltages) : 0.0;
-        const maxCellV = voltages.length ? Math.max(...voltages) : 0.0;
-        const deltaCellV = voltages.length ? maxCellV - minCellV : 0.0;
-        const avgCellV = voltages.length ? voltages.reduce((a, b) => a + b, 0) / voltages.length : 0.0;
+        const dvDt =
+            deltaTime > 0
+                ? (
+                    latest.voltage_v -
+                    previous.voltage_v
+                ) / deltaTime
+                : 0;
 
         return {
-            time_s: this.simTime_s,
+
+            voltage_v: latest.voltage_v,
+
+            temperature_c: cell.temperature_c,
+
+            dv_dt: dvDt,
+
+            v_rolling_mean_10: mean,
+
+            v_rolling_std_10: Math.sqrt(variance),
+
+            t_elapsed_s: this.simulationTime,
+
+            cap_removed_ah: cell.removedAh
+        };
+    }
+
+    _triggerAIInference() {
+
+        if (!this.aiEstimators) {
+            return;
+        }
+
+        this.aiInferenceInFlight = true;
+
+        this.aiLastInferenceTime = this.simulationTime;
+
+        const inputs = {
+
+            soc_by_cell: this.cells.map(cell => ({
+
+                cell_index: cell.index,
+
+                features: this._buildSOCFeatures(cell)
+            })).filter(item => item.features !== null)
+        };
+
+        this.runAIInference(inputs)
+            .catch(error => {
+
+                this.lastError = error.message;
+
+                console.error(
+                    "[BMS Digital Twin] AI inference error:",
+                    error
+                );
+
+            })
+            .finally(() => {
+
+                this.aiInferenceInFlight = false;
+            });
+    }
+
+    async runAIInference(inputs = {}) {
+
+        if (!this.aiEstimators) {
+
+            this.inferenceResults.soc = {
+                status: "AI_DISCONNECTED",
+                predictions: [],
+                errors: [],
+                error: "AI estimator is not connected."
+            };
+
+            return this.getAIStatus();
+        }
+
+        // ----------------------------------------------
+        // SOC trained model
+        // ----------------------------------------------
+
+        if (Array.isArray(inputs.soc_by_cell)) {
+
+            const predictions = [];
+            const errors = [];
+
+            const results = await Promise.all(
+                inputs.soc_by_cell.map(async item => {
+
+                    try {
+
+                        if (!item.features) {
+                            throw new Error(
+                                "SOC features are unavailable."
+                            );
+                        }
+
+                        const result =
+                            await this.aiEstimators.predictLfpSOC(
+                                item.features
+                            );
+
+                        this._validateAIResult(result);
+
+                        return {
+                            success: true,
+                            value: {
+                                cell_index: item.cell_index,
+
+                                prediction: result.prediction,
+
+                                unit: result.unit || null,
+
+                                model_id: result.model_id || null,
+
+                                timestamp: result.timestamp || null,
+
+                                quality: "RESEARCH_ONLY",
+
+                                source: "TRAINED_MODEL_INFERENCE",
+
+                                safety_authorized: false
+                            }
+                        };
+
+                    } catch (error) {
+
+                        return {
+                            success: false,
+                            value: {
+                                cell_index: item.cell_index,
+                                error: error.message
+                            }
+                        };
+                    }
+                })
+            );
+
+            for (const result of results) {
+
+                if (result.success) {
+                    predictions.push(result.value);
+                } else {
+                    errors.push(result.value);
+                }
+            }
+
+            this.inferenceResults.soc = {
+
+                status:
+                    predictions.length > 0
+                        ? errors.length > 0
+                            ? "PARTIAL"
+                            : "AVAILABLE"
+                        : "INFERENCE_FAILED",
+
+                predictions,
+
+                errors,
+
+                error: errors.length ? errors : null
+            };
+
+            if (predictions.length > 0) {
+
+                this.lastInferenceTime.soc =
+                    new Date().toISOString();
+            }
+        }
+
+        // SOH and RUL are not given fabricated model
+        // features. Their trained models require their
+        // exact metadata-defined feature sets.
+
+        return this.getAIStatus();
+    }
+
+    // ======================================================
+    // BALANCING
+    // ======================================================
+
+    _updateBalancing(current, dt) {
+
+        const voltages = this.cells
+            .map(cell => cell.voltage_v)
+            .filter(value => this._isFinite(value));
+
+        if (voltages.length !== this.cellCount) {
+
+            this.cells.forEach(
+                cell => cell.balancing = false
+            );
+
+            return;
+        }
+
+        const minimum = Math.min(...voltages);
+        const maximum = Math.max(...voltages);
+
+        const delta = maximum - minimum;
+
+        const balancingAllowed =
+            delta > 0.012 &&
+            Math.abs(current) < 20 &&
+            this._getCriticalFaults().length === 0;
+
+        for (const cell of this.cells) {
+
+            cell.balancing =
+                balancingAllowed &&
+                cell.voltage_v > minimum + 0.008;
+
+            if (cell.balancing) {
+
+                // Illustrative balancing bleed current.
+                // Not a hardware switching model.
+
+                const bleedCurrent = 0.08;
+
+                cell.soc -=
+                    bleedCurrent * dt /
+                    (3600 * cell.capacityAh);
+
+                cell.soc = this._clamp(
+                    cell.soc,
+                    0,
+                    1
+                );
+            }
+        }
+
+        this.balancingMode =
+            balancingAllowed ? "ACTIVE" : "STANDBY";
+    }
+
+    // ======================================================
+    // FAULT INJECTION
+    // ======================================================
+
+    injectFault(type, options = {}) {
+
+        if (type && typeof type === "object") {
+
+            options = type;
+
+            type =
+                options.type ||
+                options.code ||
+                options.fault;
+        }
+
+        const faultType = String(type || "")
+            .trim()
+            .toUpperCase()
+            .replace(/[\s-]+/g, "_");
+
+        const aliases = {
+
+            OVERVOLTAGE: "CELL_OVERVOLTAGE",
+
+            UNDERVOLTAGE: "CELL_UNDERVOLTAGE",
+
+            OVERTEMPERATURE: "CELL_OVERTEMPERATURE",
+
+            OVERCURRENT: "PACK_OVERCURRENT",
+
+            IMBALANCE: "CELL_IMBALANCE",
+
+            CAN_LOSS: "CAN_COMMUNICATION_LOSS",
+
+            SENSOR_FAILURE: "SENSOR_FAULT"
+        };
+
+        const code = aliases[faultType] || faultType;
+
+        const allowed = [
+
+            "CELL_OVERVOLTAGE",
+
+            "CELL_UNDERVOLTAGE",
+
+            "CELL_OVERTEMPERATURE",
+
+            "PACK_OVERCURRENT",
+
+            "CELL_IMBALANCE",
+
+            "SENSOR_FAULT",
+
+            "WIRE_BREAK",
+
+            "CAN_COMMUNICATION_LOSS",
+
+            "INSULATION_FAULT",
+
+            "CONTACTOR_FAILURE"
+        ];
+
+        if (!allowed.includes(code)) {
+
+            return {
+                accepted: false,
+                reason: `Unsupported fault: ${code}`
+            };
+        }
+
+        const cellIndex = Number(
+            options.cellIndex ||
+            options.cell_index ||
+            options.cell ||
+            8
+        );
+
+        const fault = {
+
+            code,
+
+            cellIndex: this._clamp(
+                Math.round(cellIndex),
+                1,
+                this.cellCount
+            ),
+
+            severity: "WARNING",
+
+            timestamp: new Date().toISOString(),
+
+            source: "SYNTHETIC_FAULT_INJECTION",
+
+            active: true,
+
+            latched: true
+        };
+
+        this.faults.set(code, fault);
+
+        this._applyFaultCondition(fault);
+
+        this._recordEvent(
+            code,
+            `${code} demonstration fault injected.`,
+            "CRITICAL",
+            {
+                cellIndex: fault.cellIndex
+            }
+        );
+
+        return {
+            accepted: true,
+            fault
+        };
+    }
+
+    _applyFaultCondition(fault) {
+
+        const cell = this.cells[
+            fault.cellIndex - 1
+        ];
+
+        switch (fault.code) {
+
+            case "CELL_OVERVOLTAGE":
+
+                cell.voltageOffset = 0.42;
+
+                break;
+
+            case "CELL_UNDERVOLTAGE":
+
+                cell.voltageOffset = -0.75;
+
+                break;
+
+            case "CELL_OVERTEMPERATURE":
+
+                cell.temperatureOffset = 40;
+
+                break;
+
+            case "CELL_IMBALANCE":
+
+                cell.voltageOffset = 0.08;
+
+                break;
+
+            case "SENSOR_FAULT":
+
+                cell.sensorFault = true;
+
+                break;
+
+            case "WIRE_BREAK":
+
+                cell.wireBroken = true;
+
+                break;
+        }
+    }
+
+    _applyCurrentFaults(current) {
+
+        if (this.faults.has("PACK_OVERCURRENT")) {
+            return 210;
+        }
+
+        return current;
+    }
+
+    clearAllFaults() {
+
+        this.faults.clear();
+
+        for (const cell of this.cells) {
+
+            cell.voltageOffset = 0;
+
+            cell.temperatureOffset = 0;
+
+            cell.sensorFault = false;
+
+            cell.wireBroken = false;
+        }
+
+        this._recordEvent(
+            "DEMO_FAULTS_CLEARED",
+            "Demonstration faults cleared.",
+            "INFO"
+        );
+
+        this._updateProtectionState();
+
+        return {
+            accepted: true,
+            source: "SYNTHETIC_DIGITAL_TWIN"
+        };
+    }
+
+    requestRecovery() {
+
+        const critical = this._getCriticalFaults();
+
+        if (critical.length > 0) {
+
+            return {
+                accepted: false,
+                reason: "Critical demonstration faults remain active."
+            };
+        }
+
+        this.bduState = "CLOSED";
+
+        this.contactors = {
+
+            mainPositive: true,
+            mainNegative: true,
+            precharge: false,
+
+            feedbackPos: true,
+            feedbackNeg: true,
+            feedbackPre: false
+        };
+
+        this.bmsPermit = true;
+
+        this._recordEvent(
+            "RECOVERY_COMPLETED",
+            "Demonstration recovery sequence completed.",
+            "INFO"
+        );
+
+        return {
+            accepted: true,
+            source: "SYNTHETIC_DIGITAL_TWIN"
+        };
+    }
+
+    // ======================================================
+    // PROTECTION AND BDU LOGIC
+    // ======================================================
+
+    _getCriticalFaults() {
+
+        const criticalCodes = [
+
+            "CELL_OVERVOLTAGE",
+
+            "CELL_UNDERVOLTAGE",
+
+            "CELL_OVERTEMPERATURE",
+
+            "PACK_OVERCURRENT",
+
+            "INSULATION_FAULT"
+        ];
+
+        return Array.from(this.faults.values())
+            .filter(fault =>
+                criticalCodes.includes(fault.code)
+            );
+    }
+
+    _updateProtectionState() {
+
+        const critical = this._getCriticalFaults();
+
+        const contactorFault =
+            this.faults.has("CONTACTOR_FAILURE");
+
+        if (critical.length > 0) {
+
+            this.bduState = "TRIPPED";
+
+            this.bmsPermit = false;
+
+            this.contactors.mainPositive = false;
+
+            this.contactors.mainNegative = false;
+
+            this.contactors.precharge = false;
+
+            this.contactors.feedbackPos = false;
+
+            this.contactors.feedbackNeg = false;
+
+            this.contactors.feedbackPre = false;
+
+            return;
+        }
+
+        if (contactorFault) {
+
+            this.bduState = "CONTACTOR_FAULT";
+
+            this.bmsPermit = false;
+
+            this.contactors.feedbackPos = false;
+
+            return;
+        }
+
+        this.bduState = "CLOSED";
+
+        this.bmsPermit = true;
+
+        this.contactors.mainPositive = true;
+
+        this.contactors.mainNegative = true;
+
+        this.contactors.precharge = false;
+
+        this.contactors.feedbackPos = true;
+
+        this.contactors.feedbackNeg = true;
+
+        this.contactors.feedbackPre = false;
+    }
+
+    // ======================================================
+    // EVENTS
+    // ======================================================
+
+    _recordEvent(code, description, severity = "INFO", extra = {}) {
+
+        const event = {
+
+            code,
+
+            description,
+
+            severity,
+
+            timestamp: new Date().toISOString(),
+
+            simulationTime_s: this.simulationTime,
+
+            source: "SYNTHETIC_DIGITAL_TWIN",
+
+            ...extra
+        };
+
+        this.events.unshift(event);
+
+        this.events = this.events.slice(0, 200);
+
+        return event;
+    }
+
+    // ======================================================
+    // CELL STATISTICS
+    // ======================================================
+
+    _getCellStatistics(cells) {
+
+        const valid = cells.filter(
+            cell => this._isFinite(cell.voltage_v)
+        );
+
+        if (valid.length === 0) {
+
+            return {
+                min: null,
+                max: null,
+                average: null,
+                delta: null
+            };
+        }
+
+        const voltages = valid.map(
+            cell => cell.voltage_v
+        );
+
+        const min = Math.min(...voltages);
+
+        const max = Math.max(...voltages);
+
+        const average = voltages.reduce(
+            (sum, value) => sum + value,
+            0
+        ) / voltages.length;
+
+        return {
+
+            min,
+
+            max,
+
+            average,
+
+            delta: max - min
+        };
+    }
+
+    // ======================================================
+    // AI CELL SOC LOOKUP
+    // ======================================================
+
+    _getCellAIPrediction(cellIndex) {
+
+        const predictions =
+            this.inferenceResults.soc.predictions || [];
+
+        return predictions.find(
+            item => item.cell_index === cellIndex
+        ) || null;
+    }
+
+    _getPackAISOC() {
+
+        const predictions =
+            this.inferenceResults.soc.predictions || [];
+
+        const values = predictions
+            .map(item => this._getSOCPercent(item))
+            .filter(value => this._isFinite(value));
+
+        if (values.length === 0) {
+            return null;
+        }
+
+        return values.reduce(
+            (sum, value) => sum + value,
+            0
+        ) / values.length;
+    }
+
+    // ======================================================
+    // PACK SOP
+    // ======================================================
+
+    _getSOP() {
+
+        const temperature = Math.max(
+            ...this.cells.map(cell => cell.temperature_c)
+        );
+
+        let dischargeLimit = this.maxDischargeCurrentA;
+
+        let chargeLimit = this.maxChargeCurrentA;
+
+        if (temperature > 45) {
+            dischargeLimit *= 0.65;
+            chargeLimit *= 0.55;
+        }
+
+        if (temperature > 55) {
+            dischargeLimit *= 0.3;
+            chargeLimit *= 0.2;
+        }
+
+        if (this.packSOC < 0.10) {
+            dischargeLimit *= 0.35;
+        }
+
+        if (this.packSOC > 0.95) {
+            chargeLimit *= 0.3;
+        }
+
+        if (!this.bmsPermit) {
+            dischargeLimit = 0;
+            chargeLimit = 0;
+        }
+
+        return {
+
+            status: this.bmsPermit
+                ? "AVAILABLE"
+                : "RESTRICTED",
+
+            chargeCurrentLimit_a:
+                this._round(chargeLimit, 1),
+
+            dischargeCurrentLimit_a:
+                this._round(dischargeLimit, 1),
+
+            chargePowerLimit_kw:
+                this._round(
+                    this.packVoltage * chargeLimit / 1000,
+                    2
+                ),
+
+            dischargePowerLimit_kw:
+                this._round(
+                    this.packVoltage * dischargeLimit / 1000,
+                    2
+                ),
+
+            source: "SIMULATED_BMS_LIMIT_LOGIC"
+        };
+    }
+
+    // ======================================================
+    // PACK SOS
+    // ======================================================
+
+    _getSOS() {
+
+        const critical = this._getCriticalFaults();
+
+        const warningFaults =
+            Array.from(this.faults.values());
+
+        if (critical.length > 0) {
+
+            return {
+
+                state: "CRITICAL",
+
+                reasons: critical.map(
+                    fault => fault.code
+                ),
+
+                source: "SIMULATED_PROTECTION_LOGIC"
+            };
+        }
+
+        if (warningFaults.length > 0) {
+
+            return {
+
+                state: "WARNING",
+
+                reasons: warningFaults.map(
+                    fault => fault.code
+                ),
+
+                source: "SIMULATED_PROTECTION_LOGIC"
+            };
+        }
+
+        return {
+
+            state: "NORMAL",
+
+            reasons: [],
+
+            source: "SIMULATED_PROTECTION_LOGIC"
+        };
+    }
+
+    // ======================================================
+    // BDU TELEMETRY
+    // ======================================================
+
+    _getBDU() {
+
+        return {
+
+            state: this.bduState,
+
+            operatingMode: this.operatingMode,
+
+            requestedMode: this.operatingMode,
+
+            prechargeElapsed_s: 0,
+
+            busVoltage_v: this.packVoltage,
+
+            deltaV_to_bus: 0,
+
+            contactors: {
+                ...this.contactors
+            },
+
+            bmsPermit: this.bmsPermit,
+
+            watchdogActive: true,
+
+            source: "SIMULATED_BDU_LOGIC"
+        };
+    }
+
+    // ======================================================
+    // BALANCING TELEMETRY
+    // ======================================================
+
+    _getBalancing() {
+
+        const activeCells = this.cells
+            .filter(cell => cell.balancing)
+            .map(cell => cell.index);
+
+        return {
+
+            mode: this.balancingMode,
+
+            active: activeCells.length > 0,
+
+            activeCells,
+
+            activeCellCount: activeCells.length,
+
+            balancingCurrent_a: 0.08,
+
+            source: "SIMULATED_BALANCING_LOGIC"
+        };
+    }
+
+    // ======================================================
+    // DIAGNOSTICS
+    // ======================================================
+
+    _getDiagnostics() {
+
+        const faults = Array.from(this.faults.values());
+
+        const sensorFaults = faults.filter(
+            fault =>
+                fault.code === "SENSOR_FAULT" ||
+                fault.code === "WIRE_BREAK"
+        );
+
+        const canFault =
+            this.faults.has("CAN_COMMUNICATION_LOSS");
+
+        const insulationFault =
+            this.faults.has("INSULATION_FAULT");
+
+        return {
+
+            sensorQuality:
+                sensorFaults.length > 0
+                    ? "DEGRADED"
+                    : "GOOD",
+
+            pmuQuality: "GOOD",
+
+            activeFaults: faults.map(
+                fault => fault.code
+            ),
+
+            latchedFaults: faults
+                .filter(fault => fault.latched)
+                .map(fault => fault.code),
+
+            faultCount: faults.length,
+
+            canActive: !canFault,
+
+            canStatus: canFault
+                ? "COMMUNICATION_LOSS"
+                : "OPERATIONAL",
+
+            insulationState: insulationFault
+                ? "FAULT"
+                : "NORMAL",
+
+            source: "SIMULATED_DIAGNOSTICS"
+        };
+    }
+
+    // ======================================================
+    // HISTORY
+    // ======================================================
+
+    _recordHistory() {
+
+        const snapshot = {
+
+            timestamp: new Date().toISOString(),
+
+            time_s: this.simulationTime,
+
+            source: "SYNTHETIC_DIGITAL_TWIN",
+
             pack: {
-                voltage_v: this.packVoltage_v,
-                current_a: this.packCurrent_a,
-                power_w: this.packPower_w,
-                energy_wh: this.packEnergy_wh,
-                soc_percent: this.soc_percent,
-                soh_percent: this.soh_percent,
-                rul_cycles: this.rul_cycles,
-                minCellV: minCellV,
-                maxCellV: maxCellV,
-                deltaCellV: deltaCellV,
-                avgCellV: avgCellV,
-                maxTemp_c: Math.max(...this.stackTemperatures_c),
-                avgTemp_c: this.stackTemperatures_c.reduce((a, b) => a + b, 0) / 3,
-                coulombAccumulator_ah: this.coulombAccumulator_ah
+
+                voltage_v: this.packVoltage,
+
+                current_a: this.packCurrent,
+
+                power_w: this.packPower,
+
+                soc_percent: this.packSOC * 100
             },
-            bdu: {
-                state: this.bduState,
-                operatingMode: this.operatingMode,
-                requestedMode: this.requestedMode,
-                prechargeElapsed_s: this.prechargeElapsed_s,
-                busVoltage_v: this.busVoltage_v,
-                deltaV_to_bus: Math.abs(this.packVoltage_v - this.busVoltage_v),
-                contactors: this.contactors,
-                bmsPermit: this.bmsPermit,
-                watchdogActive: this.watchdogActive
+
+            cells: this.cells.map(cell => ({
+
+                index: cell.index,
+
+                voltage_v: cell.voltage_v,
+
+                temperature_c: cell.temperature_c,
+
+                soc_percent: cell.soc * 100
+            }))
+        };
+
+        this.measurementHistory.push(snapshot);
+
+        if (this.measurementHistory.length > this.maxHistory) {
+            this.measurementHistory.shift();
+        }
+    }
+
+    getMeasurementHistory() {
+
+        return structuredClone(
+            this.measurementHistory
+        );
+    }
+
+    // ======================================================
+    // EXTERNAL MEASUREMENT INGESTION
+    // ======================================================
+
+    _validateMeasurement(sample) {
+
+        if (
+            !sample ||
+            typeof sample !== "object" ||
+            Array.isArray(sample)
+        ) {
+            throw new TypeError(
+                "Measurement snapshot must be an object."
+            );
+        }
+
+        if (!sample.timestamp) {
+            throw new Error(
+                "Measurement timestamp is mandatory."
+            );
+        }
+
+        if (Number.isNaN(new Date(sample.timestamp).getTime())) {
+            throw new Error(
+                "Invalid measurement timestamp."
+            );
+        }
+
+        if (
+            typeof sample.source !== "string" ||
+            !sample.source.trim()
+        ) {
+            throw new Error(
+                "Measurement source must be identified."
+            );
+        }
+
+        if (!sample.pack && !Array.isArray(sample.cells)) {
+            throw new Error(
+                "Pack or cell measurements are required."
+            );
+        }
+
+        return true;
+    }
+
+    async ingestMeasurements(sample) {
+
+        this._validateMeasurement(sample);
+
+        this.dataMode = "EXTERNAL_MEASUREMENTS";
+
+        this.simulationEnabled = false;
+
+        this.measurements = structuredClone(sample);
+
+        this.measurementCount++;
+
+        const snapshot = {
+
+            timestamp: sample.timestamp,
+
+            source: sample.source,
+
+            pack: sample.pack || null,
+
+            cells: sample.cells || null
+        };
+
+        this.measurementHistory.push(snapshot);
+
+        if (this.measurementHistory.length > this.maxHistory) {
+            this.measurementHistory.shift();
+        }
+
+        this._recordExternalEvents(sample);
+
+        if (sample.ai_inputs) {
+            await this.runAIInference(sample.ai_inputs);
+        }
+
+        return this.getTelemetry();
+    }
+
+    _recordExternalEvents(sample) {
+
+        if (!Array.isArray(sample.events)) {
+            return;
+        }
+
+        for (const event of sample.events) {
+
+            if (
+                !event ||
+                typeof event.code !== "string" ||
+                typeof event.description !== "string"
+            ) {
+                continue;
+            }
+
+            this.events.unshift({
+
+                ...event,
+
+                source: "EXTERNAL_BMS_EVENT"
+            });
+        }
+
+        this.events = this.events.slice(0, 200);
+    }
+
+    // ======================================================
+    // EXTERNAL TELEMETRY
+    // ======================================================
+
+    _getExternalTelemetry() {
+
+        const sample = this.measurements;
+
+        const pack = sample.pack || {};
+
+        const cells = sample.cells || [];
+
+        const stats = this._getCellStatistics(cells);
+
+        const current = this._isFinite(pack.current_a)
+            ? pack.current_a
+            : null;
+
+        let voltage = this._isFinite(pack.voltage_v)
+            ? pack.voltage_v
+            : null;
+
+        if (
+            voltage === null &&
+            cells.length > 0 &&
+            cells.every(cell => this._isFinite(cell.voltage_v))
+        ) {
+            voltage = cells.reduce(
+                (sum, cell) => sum + cell.voltage_v,
+                0
+            );
+        }
+
+        const power = this._isFinite(pack.power_w)
+            ? pack.power_w
+            : voltage !== null && current !== null
+                ? voltage * current
+                : null;
+
+        const temperatures = cells
+            .map(cell => cell.temperature_c)
+            .filter(value => this._isFinite(value));
+
+        const maxTemp = temperatures.length
+            ? Math.max(...temperatures)
+            : null;
+
+        const avgTemp = temperatures.length
+            ? temperatures.reduce((a, b) => a + b, 0) /
+                temperatures.length
+            : null;
+
+        return {
+
+            time_s: new Date(sample.timestamp).getTime() / 1000,
+
+            timestamp: sample.timestamp,
+
+            source: sample.source,
+
+            measurementCount: this.measurementCount,
+
+            pack: {
+
+                voltage_v: voltage,
+
+                current_a: current,
+
+                power_w: power,
+
+                energy_wh: pack.energy_wh ?? null,
+
+                soc_percent: pack.soc_percent ?? null,
+
+                soc_measured_percent: pack.soc_percent ?? null,
+
+                soc_ai_percent: this._getPackAISOC(),
+
+                soh_percent: pack.soh_percent ?? null,
+
+                rul_cycles: pack.rul_cycles ?? null,
+
+                minCellV: stats.min,
+
+                maxCellV: stats.max,
+
+                avgCellV: stats.average,
+
+                deltaCellV: stats.delta,
+
+                maxTemp_c: maxTemp,
+
+                avgTemp_c: avgTemp,
+
+                coulombAccumulator_ah:
+                    pack.coulombAccumulator_ah ?? null
             },
-            balancing: {
-                mode: this.balancingMode,
-                active: this.balancingActive,
-                activeTransfer: this.activeBalancingTransfer,
-                flags: [...this.cellBalancingFlags],
-                totalEnergy_wh: this.totalBalancedEnergy_wh
+
+            cells: cells.map(cell => {
+
+                const ai = this._getCellAIPrediction(
+                    cell.index
+                );
+
+                return {
+
+                    index: cell.index,
+
+                    voltage_v: cell.voltage_v ?? null,
+
+                    temperature_c: cell.temperature_c ?? null,
+
+                    soc: this._getSOCPercent(ai),
+
+                    soc_measured: cell.soc_percent ?? null,
+
+                    soh: null,
+
+                    balancing: cell.balancing ?? null,
+
+                    wireBroken: cell.wireBroken ?? null,
+
+                    sensorFault: cell.sensorFault ?? null,
+
+                    resistance_mohm: cell.resistance_mohm ?? null,
+
+                    deviation_mv: null,
+
+                    phaseState: null,
+
+                    ionFluxSpeed: null
+                };
+            }),
+
+            bdu: sample.bdu || this._getBDU(),
+
+            balancing: sample.balancing || null,
+
+            sop: sample.sop || null,
+
+            sos: sample.sos || {
+                state: "UNKNOWN",
+                reasons: null
             },
-            sop: this.sop,
-            sos: this.sos,
-            diagnostics: {
-                sensorQuality: this.sensorQuality,
-                pmuQuality: this.pmuQuality,
-                insulationState: this.insulationState,
-                insulationResistance_kohm: this.insulationResistance_kohm,
-                canActive: this.canBusActive && !this.canDropFault,
-                canTx: this.canTxCounter,
-                canRx: this.canRxCounter,
-                canErrors: this.canErrorCounter,
-                activeFaults: Array.from(this.activeFaults),
-                latchedFaults: Array.from(this.latchedFaults)
+
+            diagnostics: sample.diagnostics || {
+                sensorQuality: "UNKNOWN",
+                pmuQuality: "UNKNOWN",
+                activeFaults: null,
+                latchedFaults: null,
+                canActive: null,
+                insulationState: "UNKNOWN"
             },
-            cells: this.cells.map(c => ({
-                index: c.index,
-                voltage_v: c.voltage_v,
-                soc: c.soc,
-                soh: c.soh,
-                temperature_c: c.temperature_c,
-                balancing: this.cellBalancingFlags[c.index - 1],
-                wireBroken: c.wireBroken,
-                sensorFault: c.sensorFault,
-                resistance_mohm: (c.resistance_r0 * 1000).toFixed(2),
-                deviation_mv: ((c.voltage_v - avgCellV) * 1000).toFixed(1)
-            })),
-            stackTemperatures_c: this.stackTemperatures_c,
-            boardTemperature_c: this.boardTemperature_c,
-            recentEvents: this.eventLog.slice(0, 15)
+
+            stackTemperatures_c:
+                sample.stackTemperatures_c || [],
+
+            boardTemperature_c:
+                sample.boardTemperature_c ?? null,
+
+            ai: this.getAIStatus(),
+
+            recentEvents: this.events.slice(0, 15),
+
+            provenance: {
+
+                batteryData: "EXTERNAL_MEASUREMENTS",
+
+                predictions: "TRAINED_AI_MODELS",
+
+                syntheticSimulation: false,
+
+                protectionControl: "NOT_PERFORMED"
+            }
+        };
+    }
+
+    // ======================================================
+    // MAIN TELEMETRY
+    // ======================================================
+
+    getTelemetry() {
+
+        if (this.dataMode === "EXTERNAL_MEASUREMENTS") {
+            return this._getExternalTelemetry();
+        }
+
+        // Advance simulation based on real elapsed time.
+        // This also supports controllers that only call
+        // getTelemetry() on a periodic refresh.
+
+        if (this.simulationEnabled && !this.isPaused) {
+
+            const now = Date.now();
+
+            const elapsed = this._clamp(
+                (now - this.lastWallClock) / 1000,
+                0,
+                1
+            );
+
+            this.lastWallClock = now;
+
+            if (elapsed > 0) {
+                this._advance(elapsed);
+            }
+        } else {
+            this.lastWallClock = Date.now();
+        }
+
+        const stats = this._getCellStatistics(
+            this.cells
+        );
+
+        const temperatures = this.cells.map(
+            cell => cell.temperature_c
+        );
+
+        const maxTemp = Math.max(...temperatures);
+
+        const avgTemp = temperatures.reduce(
+            (sum, value) => sum + value,
+            0
+        ) / temperatures.length;
+
+        const aiSOC = this._getPackAISOC();
+
+        const sohReference = this.packSOH;
+
+        const rulReference = Math.max(
+            0,
+            Math.round((sohReference - 80) * 120)
+        );
+
+        const cells = this.cells.map(cell => {
+
+            const aiPrediction =
+                this._getCellAIPrediction(cell.index);
+
+            const aiCellSOC =
+                this._getSOCPercent(aiPrediction);
+
+            return {
+
+                index: cell.index,
+
+                voltage_v: this._isFinite(cell.voltage_v)
+                    ? this._round(cell.voltage_v, 4)
+                    : null,
+
+                temperature_c: this._round(
+                    cell.temperature_c,
+                    2
+                ),
+
+                // Coulomb-counted synthetic reference SOC.
+                soc: this._round(
+                    cell.soc * 100,
+                    2
+                ),
+
+                soc_ai_percent: aiCellSOC,
+
+                soh: this._round(cell.soh, 2),
+
+                balancing: cell.balancing,
+
+                wireBroken: cell.wireBroken,
+
+                sensorFault: cell.sensorFault,
+
+                resistance_mohm: this._round(
+                    cell.resistance_mohm,
+                    3
+                ),
+
+                deviation_mv:
+                    this._isFinite(cell.voltage_v)
+                        ? this._round(
+                            (cell.voltage_v - stats.average) * 1000,
+                            2
+                        )
+                        : null,
+
+                phaseState:
+                    this.packCurrent > 2
+                        ? "DISCHARGING"
+                        : this.packCurrent < -2
+                            ? "CHARGING"
+                            : "IDLE",
+
+                ionFluxSpeed: this._round(
+                    Math.abs(this.packCurrent) /
+                    this.nominalCapacityAh,
+                    4
+                )
+            };
+        });
+
+        const moduleTemperatures = [];
+
+        for (let i = 0; i < 4; i++) {
+
+            const moduleCells = this.cells.slice(
+                i * 4,
+                i * 4 + 4
+            );
+
+            moduleTemperatures.push(
+                moduleCells.reduce(
+                    (sum, cell) => sum + cell.temperature_c,
+                    0
+                ) / moduleCells.length
+            );
+        }
+
+        return {
+
+            time_s: this.simulationTime,
+
+            timestamp: new Date().toISOString(),
+
+            source: "SYNTHETIC_DIGITAL_TWIN",
+
+            measurementCount: this.measurementCount,
+
+            sessionElapsed_s: this.simulationTime,
+
+            pack: {
+
+                voltage_v: this._round(this.packVoltage, 3),
+
+                voltage_source: "SIMULATED_CELL_VOLTAGE_SUM",
+
+                current_a: this._round(this.packCurrent, 3),
+
+                power_w: this._round(this.packPower, 2),
+
+                power_source: "SIMULATED_VOLTAGE_X_CURRENT",
+
+                energy_wh: this._round(
+                    this.dischargeEnergyWh,
+                    2
+                ),
+
+                charge_energy_wh: this._round(
+                    this.chargeEnergyWh,
+                    2
+                ),
+
+                // BMS reference estimate.
+                // Not a trained-model output.
+
+                soc_percent: this._round(
+                    this.packSOC * 100,
+                    2
+                ),
+
+                soc_source: "SIMULATED_COULOMB_COUNTING",
+
+                soc_ai_percent: aiSOC,
+
+                soc_measured_percent: null,
+
+                // Illustrative aging reference.
+                // Actual SOH/RUL AI inference remains separate.
+
+                soh_percent: this._round(
+                    sohReference,
+                    2
+                ),
+
+                soh_source: "SIMULATED_AGING_REFERENCE",
+
+                rul_cycles: rulReference,
+
+                rul_source: "SIMULATED_AGING_REFERENCE",
+
+                minCellV: this._round(stats.min, 4),
+
+                maxCellV: this._round(stats.max, 4),
+
+                avgCellV: this._round(stats.average, 4),
+
+                deltaCellV: this._round(stats.delta, 4),
+
+                maxTemp_c: this._round(maxTemp, 2),
+
+                avgTemp_c: this._round(avgTemp, 2),
+
+                coulombAccumulator_ah: this._round(
+                    this.totalDischargedAh,
+                    4
+                ),
+
+                equivalentFullCycles: this._round(
+                    this.equivalentFullCycles,
+                    5
+                )
+            },
+
+            cells,
+
+            bdu: this._getBDU(),
+
+            balancing: this._getBalancing(),
+
+            sop: this._getSOP(),
+
+            sos: this._getSOS(),
+
+            diagnostics: this._getDiagnostics(),
+
+            tmu: (() => {
+                const temps = cells.map(c => c.temperature_c).filter(Number.isFinite);
+                const minT = temps.length ? Math.min(...temps) : avgTemp;
+                const maxT = temps.length ? Math.max(...temps) : maxTemp;
+                const deltaT = Math.max(0, maxT - minT);
+                const coolingDemandPct = maxT > 35 ? this._clamp(Math.round(((maxT - 35) / 20) * 100), 10, 100) : 0;
+                const heatingActive = minT < 5;
+                let deratingFactor = 1.0;
+                if (maxT >= 60) deratingFactor = 0.0;
+                else if (maxT > 50) deratingFactor = 0.5;
+                else if (minT < 0) deratingFactor = 0.5;
+                const status = maxT >= 60 ? "CRITICAL" : maxT > 50 ? "DERATING" : coolingDemandPct > 0 ? "COOLING_ACTIVE" : heatingActive ? "HEATING_ACTIVE" : "NOMINAL";
+                return {
+                    minTemp_c: this._round(minT, 2),
+                    maxTemp_c: this._round(maxT, 2),
+                    deltaT_c: this._round(deltaT, 2),
+                    coolingDemandPct,
+                    heatingActive,
+                    deratingFactor,
+                    status
+                };
+            })(),
+
+            imd: (() => {
+                const hasInsFault = this.faults.has("INSULATION_FAULT");
+                const packV = Math.max(1, this.packVoltage || this.nominalPackVoltage);
+                const resistanceKohm = hasInsFault ? 18.5 : 2450.0;
+                const ohmPerVolt = this._round((resistanceKohm * 1000) / packV, 1);
+                return {
+                    isolationResistance_kohm: resistanceKohm,
+                    ohmPerVolt,
+                    hvilStatus: hasInsFault ? "OPEN" : "CLOSED",
+                    status: hasInsFault ? "FAULT" : ohmPerVolt < 500 ? "WARNING" : "NOMINAL"
+                };
+            })(),
+
+            sensorGate: (() => {
+                const openWireCells = this.cells.filter(c => c.wireBroken).map(c => c.index);
+                const sensorFaultCells = this.cells.filter(c => c.sensorFault).map(c => c.index);
+                const hasFault = openWireCells.length > 0 || sensorFaultCells.length > 0 || this.faults.has("SENSOR_FAULT") || this.faults.has("WIRE_BREAK");
+                return {
+                    status: hasFault ? "FAULT" : "OK",
+                    plausible: !hasFault,
+                    openWireCells,
+                    sensorFaultCells
+                };
+            })(),
+
+            precharge: {
+                rPrecharge_ohm: 100,
+                cLoad_uf: 2000,
+                tau_s: 0.20,
+                busVoltage_v: this.bduState === "CLOSED" ? this._round(this.packVoltage, 2) : 0,
+                packVoltage_v: this._round(this.packVoltage, 2),
+                progressPct: this.bduState === "CLOSED" ? 100 : 0,
+                state: this.bduState
+            },
+
+            passport: {
+                packId: "LFP-16S-LF100LA-001",
+                chemistry: this.chemistry,
+                configuration: `${this.cellCount}S1P`,
+                nominalEnergy_kwh: this._round(this.nominalPackEnergyWh / 1000, 2),
+                soh_pct: this._round(this.packSOH, 2),
+                equivalentFullCycles: this._round(this.equivalentFullCycles, 4),
+                totalDischargedAh: this._round(this.totalDischargedAh, 3),
+                totalChargedAh: this._round(this.totalChargedAh, 3),
+                totalFaultEvents: this.events.filter(e => e.severity === "CRITICAL" || e.severity === "WARNING").length
+            },
+
+            stackTemperatures_c: moduleTemperatures.map(
+                value => this._round(value, 2)
+            ),
+
+            boardTemperature_c: this._round(
+                avgTemp + 1.5,
+                2
+            ),
+
+            ai: this.getAIStatus(),
+
+            recentEvents: this.events.slice(0, 15),
+
+            provenance: {
+
+                batteryData: "SYNTHETIC_DIGITAL_TWIN",
+
+                predictions: "TRAINED_AI_MODELS",
+
+                syntheticSimulation: true,
+
+                protectionControl: "SIMULATED_LOGIC_ONLY",
+
+                dataMode: this.dataMode,
+
+                chemistry: this.chemistry,
+
+                cellCount: this.cellCount
+            }
+        };
+    }
+
+    // ======================================================
+    // PAUSE / RESUME
+    // ======================================================
+
+    pause() {
+
+        this.isPaused = true;
+
+        this.lastWallClock = Date.now();
+
+        return true;
+    }
+
+    resume() {
+
+        this.isPaused = false;
+
+        this.lastWallClock = Date.now();
+
+        return true;
+    }
+
+    // ======================================================
+    // RESET
+    // ======================================================
+
+    reset() {
+
+        this.faults.clear();
+
+        this.measurements = null;
+
+        this.measurementHistory = [];
+
+        this.events = [];
+
+        this.measurementCount = 0;
+
+        this.simulationTime = 0;
+
+        this.totalDischargedAh = 0;
+
+        this.totalChargedAh = 0;
+
+        this.dischargeEnergyWh = 0;
+
+        this.chargeEnergyWh = 0;
+
+        this.equivalentFullCycles = 0;
+
+        this.packSOC = 0.78;
+
+        this.packSOH = 97.8;
+
+        this.operatingMode = "AUTO";
+
+        this.dataMode = "SIMULATION";
+
+        this.simulationEnabled = true;
+
+        this.isPaused = false;
+
+        this.bduState = "CLOSED";
+
+        this.bmsPermit = true;
+
+        this.contactors = {
+
+            mainPositive: true,
+            mainNegative: true,
+            precharge: false,
+
+            feedbackPos: true,
+            feedbackNeg: true,
+            feedbackPre: false
+        };
+
+        this.cells.forEach(cell => {
+
+            cell.soc = this._clamp(
+                0.78 + this._random(-0.009, 0.009),
+                0.05,
+                0.98
+            );
+
+            cell.temperature_c =
+                this._random(24, 26);
+
+            cell.voltageOffset = 0;
+
+            cell.temperatureOffset = 0;
+
+            cell.sensorFault = false;
+
+            cell.wireBroken = false;
+
+            cell.balancing = false;
+
+            cell.removedAh = 0;
+
+            cell.chargedAh = 0;
+
+            cell.history = [];
+        });
+
+        this.inferenceResults = {
+
+            soc: {
+                status: "INPUTS_UNAVAILABLE",
+                predictions: [],
+                errors: [],
+                error: "Waiting for new AI inference."
+            },
+
+            soh: {
+                status: "INPUTS_UNAVAILABLE",
+                prediction: null,
+                error: "Model feature mapping has not been supplied."
+            },
+
+            rul: {
+                status: "INPUTS_UNAVAILABLE",
+                prediction: null,
+                error: "Model feature mapping has not been supplied."
+            }
+        };
+
+        this.lastInferenceTime = {};
+
+        this.aiLastInferenceTime = 0;
+
+        this.aiInferenceInFlight = false;
+
+        this.lastError = null;
+
+        this.sessionStartedAt = new Date().toISOString();
+
+        this.lastWallClock = Date.now();
+
+        this._refreshCellVoltages(0);
+
+        this.packVoltage = this._calculatePackVoltage();
+
+        this._recordEvent(
+            "DIGITAL_TWIN_RESET",
+            "Digital twin demonstration session reset.",
+            "INFO"
+        );
+
+        return true;
+    }
+
+    // ======================================================
+    // ENGINE STATUS
+    // ======================================================
+
+    getStatus() {
+
+        return {
+
+            dataAvailable: true,
+
+            measurementCount: this.measurementCount,
+
+            source: this.dataMode === "SIMULATION"
+                ? "SYNTHETIC_DIGITAL_TWIN"
+                : this.measurements?.source || null,
+
+            timestamp: new Date().toISOString(),
+
+            ai: this.getAIStatus(),
+
+            simulationEnabled: this.simulationEnabled,
+
+            syntheticDataEnabled:
+                this.dataMode === "SIMULATION",
+
+            dataMode: this.dataMode,
+
+            operatingMode: this.operatingMode,
+
+            paused: this.isPaused,
+
+            lastError: this.lastError
         };
     }
 }
 
-// Export for Node / CommonJS and window global
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = { BMSSimulationEngine };
+
+// ==========================================================
+// EXPORTS
+// ==========================================================
+
+if (
+    typeof module !== "undefined" &&
+    module.exports
+) {
+
+    module.exports = {
+        BMSSimulationEngine
+    };
 }
+
 if (typeof window !== "undefined") {
-    window.BMSSimulationEngine = BMSSimulationEngine;
+
+    window.BMSSimulationEngine =
+        BMSSimulationEngine;
 }
