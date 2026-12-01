@@ -1,0 +1,247 @@
+** Drc report for bms16s.kicad_pcb **
+** Created on 2026-11-30T00:45:52 **
+** Report includes: Errors **
+
+** Found 16 DRC violations **
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(218.7686 mm, 6.5353 mm): Track [PACK_IN] on In2.Cu, length 0.1548 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(218.9234 mm, 6.5353 mm): Track [PACK_IN] on In2.Cu, length 0.0502 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(148.7862 mm, 83.8998 mm): Track [ADDR3] on In1.Cu, length 1.0035 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(62.6012 mm, 106.8990 mm): Track [B3_I6P] on F.Cu, length 0.3336 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(198.1670 mm, 100.4254 mm): Track [BQ_DCHG] on F.Cu, length 0.1043 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(198.2713 mm, 100.4254 mm): Track [BQ_DCHG] on F.Cu, length 0.2735 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(179.4237 mm, 41.6982 mm): Track [HMI_WAKE_N] on In1.Cu, length 0.3984 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(234.9198 mm, 28.7178 mm): Track [+5V] on In2.Cu, length 0.0458 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(235.0725 mm, 28.7178 mm): Track [+5V] on In2.Cu, length 0.1527 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1000 mm)
+    Rule: netclass 'Default'; error
+    @(134.5875 mm, 76.9381 mm): Track [OSC32_OUT] on F.Cu, length 0.3502 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1200 mm)
+    Rule: netclass 'Default'; error
+    @(135.6659 mm, 76.9381 mm): Track [OSC32_OUT] on F.Cu, length 1.0784 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1000 mm)
+    Rule: netclass 'Default'; error
+    @(20.0512 mm, 84.6387 mm): Track [B3_I3P] on F.Cu, length 1.2141 mm
+[track_width]: Track width (board setup constraints min width 0.1500 mm; actual 0.1000 mm)
+    Rule: netclass 'Default'; error
+    @(19.9125 mm, 84.5000 mm): Track [B3_I3P] on F.Cu, length 0.1962 mm
+[starved_thermal]: Thermal relief connection to zone incomplete (layer In1.Cu; zone min spoke count 2; actual 1)
+    Local override; error
+    @(223.5000 mm, 67.5000 mm): Zone 'GND_VEH plane' [GND_VEH] on In1.Cu, priority 2
+    @(264.6650 mm, 119.0000 mm): PTH pad 9 [GND_VEH] of J801
+[starved_thermal]: Thermal relief connection to zone incomplete (layer In1.Cu; zone min spoke count 2; actual 1)
+    Local override; error
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+    @(189.5000 mm, 7.5000 mm): PTH pad 10 [GND] of J103
+[starved_thermal]: Thermal relief connection to zone incomplete (layer In1.Cu; 1 spokes connected to isolated island)
+    Local override; error
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+    @(225.2500 mm, 7.5000 mm): PTH pad 7 [GND] of J803
+
+** Found 44 unconnected pads **
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(41.7500 mm, 181.4650 mm): PTH pad 2 [GND] of J604
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(73.4756 mm, 18.2500 mm): Track [GND] on F.Cu, length 1.1011 mm
+    @(74.7125 mm, 42.2500 mm): Pad 2 [GND] of R216 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(76.2500 mm, 7.7500 mm): Track [GND] on F.Cu, length 2.0517 mm
+    @(74.5000 mm, 11.2026 mm): Track [GND] on F.Cu, length 1.1435 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(76.5000 mm, 3.5875 mm): Pad 42 [GND] of U201 on F.Cu
+    @(74.0000 mm, 3.5875 mm): Pad 47 [GND] of U201 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(77.6952 mm, 10.0238 mm): Via [GND] on F.Cu - B.Cu
+    @(83.5381 mm, 10.4500 mm): Track [GND] on F.Cu, length 0.9072 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(90.7750 mm, 3.9250 mm): Track [GND] on F.Cu, length 2.8250 mm
+    @(84.7970 mm, 4.8414 mm): Track [GND] on F.Cu, length 0.8922 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(103.2125 mm, 40.9206 mm): Track [GND] on F.Cu, length 1.3294 mm
+    @(98.1940 mm, 21.7315 mm): Via [GND] on F.Cu - B.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(133.6285 mm, 84.1965 mm): Track [GND] on F.Cu, length 1.2265 mm
+    @(139.7500 mm, 87.9381 mm): Track [GND] on F.Cu, length 1.0131 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(133.6285 mm, 84.1965 mm): Track [GND] on F.Cu, length 1.2265 mm
+    @(135.7500 mm, 71.5750 mm): Pad 99 [GND] of U601 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(140.1718 mm, 89.8532 mm): Track [GND] on F.Cu, length 0.9649 mm
+    @(146.2500 mm, 86.9250 mm): Track [GND] on F.Cu, length 0.7820 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(152.9800 mm, 79.5000 mm): Pad 2 [GND] of C607 on F.Cu
+    @(152.9800 mm, 77.0000 mm): Track [GND] on F.Cu, length 0.8451 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(152.9800 mm, 79.5000 mm): Pad 2 [GND] of C607 on F.Cu
+    @(148.9250 mm, 79.2500 mm): Pad 63 [GND] of U601 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(152.5625 mm, 89.0500 mm): Track [GND] on F.Cu, length 1.1930 mm
+    @(158.0625 mm, 89.0500 mm): Pad 1 [GND] of D607 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(155.5233 mm, 96.5017 mm): Track [GND] on F.Cu, length 3.8915 mm
+    @(158.0625 mm, 89.0500 mm): Pad 1 [GND] of D607 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(165.2750 mm, 96.7500 mm): Track [GND] on F.Cu, length 2.5000 mm
+    @(158.2750 mm, 99.7500 mm): Pad 2 [GND] of C623 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(163.5239 mm, 89.0114 mm): Track [GND] on F.Cu, length 2.7831 mm
+    @(158.0625 mm, 84.0500 mm): Track [GND] on F.Cu, length 5.5000 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(166.0000 mm, 22.9125 mm): Pad 17 [GND] of U101 on F.Cu
+    @(163.0554 mm, 30.4696 mm): Track [GND] on F.Cu, length 1.0177 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(171.7974 mm, 33.2009 mm): Track [GND] on F.Cu, length 1.4724 mm
+    @(177.9492 mm, 28.2500 mm): Track [GND] on F.Cu, length 2.1242 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(184.8483 mm, 74.7500 mm): Track [GND] on F.Cu, length 3.0733 mm
+    @(176.6250 mm, 74.6000 mm): Track [GND] on F.Cu, length 1.0267 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(183.5000 mm, 4.5000 mm): PTH pad 2 [GND] of J103
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(183.5000 mm, 7.5000 mm): PTH pad 8 [GND] of J103
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(187.7125 mm, 88.7500 mm): Track [GND] on F.Cu, length 1.0421 mm
+    @(186.7750 mm, 80.2500 mm): Track [GND] on F.Cu, length 3.0000 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(188.7750 mm, 14.2500 mm): Track [GND] on F.Cu, length 1.6752 mm
+    @(189.5000 mm, 7.5000 mm): PTH pad 10 [GND] of J103
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(189.5000 mm, 7.5000 mm): PTH pad 10 [GND] of J103
+    @(0.5000 mm, 0.5000 mm): Zone 'GND pack plane' [GND] on In1.Cu, priority 0
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(203.3592 mm, 87.8792 mm): Track [GND] on F.Cu, length 0.8779 mm
+    @(209.7250 mm, 89.2500 mm): Track [GND] on F.Cu, length 2.5373 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(208.2750 mm, 95.7500 mm): Track [GND] on F.Cu, length 0.9492 mm
+    @(206.5500 mm, 100.1500 mm): Track [GND] on F.Cu, length 0.7747 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(264.6650 mm, 119.0000 mm): PTH pad 9 [GND_VEH] of J801
+    @(223.5000 mm, 67.5000 mm): Zone 'GND_VEH plane' [GND_VEH] on In1.Cu, priority 2
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(264.6650 mm, 119.0000 mm): PTH pad 9 [GND_VEH] of J801
+    @(223.5000 mm, 67.5000 mm): Zone 'GND_VEH plane' [GND_VEH] on In1.Cu, priority 2
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(130.6420 mm, 128.3158 mm): Track [+3V3] on In2.Cu, length 7.2599 mm
+    @(146.7150 mm, 131.3500 mm): Pad 1 [+3V3] of U701 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(132.2407 mm, 69.5478 mm): Track [+3V3] on In1.Cu, length 36.5052 mm
+    @(135.2500 mm, 71.5750 mm): Track [+3V3] on F.Cu, length 0.8680 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(133.5750 mm, 84.7500 mm): Pad 24 [+3V3] of U601 on F.Cu
+    @(133.5750 mm, 75.7500 mm): Pad 6 [+3V3] of U601 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(146.7500 mm, 86.9250 mm): Track [+3V3] on F.Cu, length 1.2658 mm
+    @(148.9250 mm, 78.7500 mm): Pad 64 [+3V3] of U601 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(146.7500 mm, 86.9250 mm): Pad 49 [+3V3] of U601 on F.Cu
+    @(134.9857 mm, 88.0743 mm): Track [+3V3] on F.Cu, length 0.4804 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(157.0200 mm, 74.0000 mm): Pad 1 [+3V3] of C601 on F.Cu
+    @(169.9089 mm, 78.2077 mm): Track [+3V3] on F.Cu, length 0.2981 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(173.1375 mm, 78.5500 mm): Pad 5 [+3V3] of U602 on F.Cu
+    @(183.2650 mm, 71.7100 mm): Track [+3V3] on F.Cu, length 4.2992 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(183.2650 mm, 71.7100 mm): Track [+3V3] on F.Cu, length 4.2992 mm
+    @(185.2250 mm, 80.2500 mm): Track [+3V3] on F.Cu, length 2.4000 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(184.3250 mm, 105.7500 mm): Track [+3V3] on F.Cu, length 1.4142 mm
+    @(194.3250 mm, 103.7500 mm): Track [+3V3] on F.Cu, length 1.2941 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(197.0200 mm, 113.5000 mm): Pad 1 [+3V3] of C804 on F.Cu
+    @(189.1092 mm, 129.6729 mm): Track [+3V3] on F.Cu, length 5.4603 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(196.8250 mm, 85.7500 mm): Track [+3V3] on F.Cu, length 0.9982 mm
+    @(198.8250 mm, 94.6395 mm): Track [+3V3] on F.Cu, length 1.8895 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(198.9500 mm, 103.3500 mm): Track [+3V3] on F.Cu, length 0.6442 mm
+    @(198.8250 mm, 107.7500 mm): Track [+3V3] on F.Cu, length 1.1667 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(201.0939 mm, 112.9261 mm): Track [+3V3] on F.Cu, length 0.8116 mm
+    @(198.0000 mm, 112.5200 mm): Track [+3V3] on F.Cu, length 1.3859 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(208.4500 mm, 103.3500 mm): Track [+3V3] on F.Cu, length 0.8753 mm
+    @(210.5200 mm, 107.5000 mm): Pad 1 [+3V3] of C801 on F.Cu
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(135.2850 mm, 140.6500 mm): Pad 11 [GND_CAN1] of U701 on F.Cu
+    @(141.6350 mm, 140.6500 mm): Track [GND_CAN1] on F.Cu, length 1.2700 mm
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(153.0000 mm, 137.5000 mm): Zone 'GND_CAN2 plane' [GND_CAN2] on In1.Cu, priority 2
+    @(176.0500 mm, 182.4600 mm): PTH pad 6 [GND_CAN2] of J702
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - PTH inside courtyard
+    - NPTH inside courtyard
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

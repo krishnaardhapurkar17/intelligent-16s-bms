@@ -1,0 +1,48 @@
+{
+  "model_id": "SOC-LFP-TF-MS-TCN-BIGRU-ATTN",
+  "architecture": "Multi-Scale Temporal Convolutional Network (k=3,5,7) + Bidirectional GRU (stacked) + Multi-Head Temporal Self-Attention (4 heads) + Residual Injection",
+  "framework": "TensorFlow 2.20.0",
+  "chemistry": "LFP",
+  "dataset": "Universidad de Sevilla LFP 32700 Experimental Cycling (579 continuous CC-CV charge, CC discharge, pulse discharge & rest cycles)",
+  "total_parameters": 124033,
+  "model_size_mb": 1.57,
+  "seq_len": 30,
+  "n_features": 5,
+  "feature_names": [
+    "V_norm",
+    "I_norm",
+    "T_norm",
+    "dv_dt_norm",
+    "delta_Q_norm"
+  ],
+  "target": "SOC (0.0 to 1.0)",
+  "loss_function": "Huber Loss (delta=0.015)",
+  "optimizer": "Adam with ReduceLROnPlateau & EarlyStopping",
+  "evaluation": {
+    "split": "Whole-cycle holdout (11 cycles, 13,186 test sequence windows)",
+    "held_out_test_cycles": [
+      89,
+      106,
+      168,
+      182,
+      215,
+      299,
+      324,
+      391,
+      399,
+      424,
+      450
+    ],
+    "test_r2": 0.95052,
+    "test_mae_pct": 5.363,
+    "test_rmse_pct": 7.593,
+    "test_p95_err_pct": 16.349,
+    "test_p99_err_pct": 23.675,
+    "test_max_err_pct": 26.888,
+    "latency_median_ms": 169.51415,
+    "latency_p95_ms": 468.49903499999994
+  },
+  "model_file": "lfp_soc_tensorflow.keras",
+  "norm_constants_file": "lfp_soc_norm_constants_tf.json",
+  "status": "VALIDATED_RESEARCH"
+}

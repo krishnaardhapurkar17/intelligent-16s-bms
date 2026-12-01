@@ -1,0 +1,30 @@
+{
+  "cv_folds": 5,
+  "random_forest": {
+    "cv_r2_scores": [
+      0.9998791100020522,
+      0.9999697472913994,
+      0.9999933017936898,
+      0.9999114488482616,
+      0.9999878943634528
+    ],
+    "mean": 0.9999483004597712,
+    "std": 4.516220667840879e-05
+  },
+  "gradient_boosted_trees": {
+    "cv_r2_scores": [
+      0.9999105377452989,
+      0.9999920234168411,
+      0.9999901900108602,
+      0.9999476111846568,
+      0.9999954467800224
+    ],
+    "mean": 0.9999671618275359,
+    "std": 3.327746598924978e-05
+  },
+  "limitations": [
+    "Cross-validation metrics evaluate tree-based regression on offline preprocessed cycling datasets.",
+    "Real-time microcontroller deployment utilizes streaming Coulomb counting with Thevenin ECM correction rather than heavy offline trees.",
+    "Model performance is subject to cell aging, temperature variation, and distribution shifts."
+  ]
+}
