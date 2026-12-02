@@ -7,12 +7,14 @@
 **Auditor Classification:** Senior BMS Systems Engineer, Automotive Electronics Architect & Embedded Firmware Specialist  
 **Status:** Baseline Audited & Verified for Digital Twin Development  
 
-**2 December 2026 reconciliation:** this report retains its historical
-architecture audit. Current repository state adds a routed 10-layer
-BMS16S-A1 KiCad design and initial STM32G474VET3 PlatformIO firmware. Replace
-any historical ESP32-S3 or deferred-PCB statements below with the
-STM32G474VET3 firmware entries and the 10-layer/DRC status documented in the
-current [hardware README](../hardware/README.md). No physical board,
+**Current-state note — 3 December 2026:** this audit includes historical
+architecture material. The current hardware design is the BMS16S-A1
+10-layer KiCad board, and the firmware source targets the STM32G474VET3.
+Where this report retains older ESP32-S3 or deferred-PCB descriptions, treat
+them as historical, not the current baseline. The current [hardware
+README](../hardware/README.md) records the board/firmware status. The LFP SOC
+AI path is enabled for research inference; current model evidence and limits
+are in [the AI model guide](../models/ai/README.md). No physical board,
 firmware target, battery, or isolation hardware has been validated.
 
 ---
@@ -42,13 +44,13 @@ To eliminate ambiguity for the major engineering project examination, all subsys
 | **Current Sensing** | **Designed / Simulated** | Kelvin Shunt Interface + Digital PMU | Differential SRP/SRN inputs to BQ76952 with 100 Ω matched series resistors and 100 nF differential filter capacitor. | High-power shunt resistor itself is external and unselected. Software PMU (`software/pmu/lfp_16s_pmu.py`) models continuous 100 A limit, 200 A sensor range, and Coulomb counting. |
 | **Temperature Sensing (TMU)** | **Designed / Simulated** | 3× Stack NTCs + 1× Board NTC | 10 kΩ NTC thermistors on BQ76952 TS1, TS2, TS3 pins. Separate MCU board temperature thermistor channel. | Thermal management module (`software/diagnostics/lfp_16s_thermal_management.py`) provides 4-zone thermal gating. Hardware thermistor beta curves and physical harnesses are unselected. |
 | **Main Processing Unit (BMU)** | **Designed / Firmware source added** | STM32G474VET3 | PlatformIO firmware, state-machine source, pin map and board target are present. | The implementation has passed a host C++ state-machine test; physical MCU bring-up, sensors, actuators and communications are not validated. |
-| **Isolated CAN Communication** | **Designed / Implemented** | TI ISO1042DWRQ1 + ESP32 TWAI | 500 kbit/s isolated Classic CAN transceiver with reinforced isolation (5000 $V_{RMS}$). | Captured in `controller_16s.kicad_sch`. Software transport-independent message contract schema v1.0 (`software/interfaces/message_schema.py`) implemented and unit tested. |
+| **CAN Communication** | **Schematic design / software contract only** | Two isolated CAN-FD ports are shown in the BMS16S-A1 `comms.kicad_sch`; STM32G474VET3 firmware target | Board-level transceiver and connector choices are design artifacts; firmware driver, physical bus, EMC, timing and isolation have not been validated. | The transport-independent software message schema is unit tested. Do not claim deployed CAN communications. |
 | **Battery Disconnect Unit (BDU)** | **Designed / Implemented** | 3-Channel 12 V High-Side Driver (TI TPS1H200A-Q1 candidate) | Controls Main Positive (`MAIN+`), Main Negative (`MAIN-`), and Precharge (`PRECHARGE`) contactor coils. Auxiliary feedback contacts monitored by MCU. | External contactors, precharge resistor (100 Ω model), and fuse remain external. Software BDU state machine (`software/protection/lfp_16s_protection_bdu.py`) fully implemented and verified. |
 | **Hardware Safety Inhibit (Watchdog)** | **Designed** | Hardware AND Gate + BQ76952 Permit | Hardware-level interlock: Coil enable requires both MCU GPIO command AND active `BMS_PERMIT` from BQ76952 alert. Loss of power or monitor trip forces coils OFF. | Captures functional safety principle: software cannot defeat a hardware fault latch. |
 | **Active Cell Balancing** | **Designed / Simulated (Deferred)** | Analog Devices LTC3300-2 + Würth 750312504 Transformers | 3× LTC3300-2 bidirectional flyback controllers (U30: cells 1-6, U31: cells 7-12, U32: cells 13-16) with 16 transformer channels. Isolated SPI via TI ISO7762F-Q1. | **Deferred from physical build baseline** due to lack of automotive qualification for Würth transformer. Retained as schematic study and algorithmic simulation (`models/balancing/`). |
 | **Passive Cell Balancing** | **Designed / Implemented** | BQ76952 Internal Bleed | Internal discharge FETs dissipating excess cell energy across input filter resistors. Max bleed current ~50–100 mA. | Baseline balancing mechanism. Software model implemented in `models/balancing/lfp_16s_passive_balancing.py`. |
 | **Auxiliary Power Management** | **Designed** | Dual Buck Converters (TI LMR16006 / TPS54302 candidates) | 12 V nominal auxiliary input stepped down to 5 V and 3.3 V rails, plus isolated DC-DC for CAN and LTC3300 domains. | Captured in `power_aux_12v.kicad_sch`. |
-| **SOC Estimation (State of Charge)** | **Implemented / Simulated** | Coulomb Counting + OCV Fusion + AI Ensemble | 1-RC Thevenin ECM with OCV-SOC lookup table. Streaming LFP RF/GBT model trained on Seville 32700 LFP discharge dataset. | Implemented in `software/estimation/lfp_soc_estimator.py` and `soc_drive_cycle.py`. CNN-LSTM model available for NMC; LFP AI path advisory. |
+| **SOC Estimation (State of Charge)** | **Implemented / Research inference** | Coulomb counting + OCV fusion baseline; optional LFP TensorFlow SOC model and Seville RF/GBT estimator | LFP TensorFlow model uses 30-step, five-feature windows. The Seville RF/GBT dashboard endpoint uses a separate legacy model with target/feature overlap. | The TensorFlow path is exposed by `BatteryAIEstimators`; its 11-cycle holdout reports 5.363 SOC-point MAE and 26.888-point maximum error. No cell-held-out or multi-cell validation; all AI outputs remain research-only. |
 | **SOH Estimation (State of Health)** | **Implemented / Simulated** | Random Forest Ensemble (UConn LFP dataset) | Portable tree ensemble (`lfp_soh_ensemble.json`) trained on 64-cell UConn LFP Reference Performance Tests. | Features: cumulative cycles, mean pulse resistance, pulse SOC count. Achieves 2.66 percentage point MAE on holdout. Implemented in `software/estimation/ai_battery_estimators.py`. |
 | **SOP Estimation (State of Power)** | **Implemented** | Dynamic Multi-Constraint Ohmic Model | Computes real-time charge and discharge current (A) and power (W) limits constrained by cell voltage endpoints (2.5 V / 3.65 V), continuous C-rate, SOC derating, and thermal derating (0.5× factor). | Implemented in `software/pmu/lfp_16s_state_of_power.py`. Passes 12 targeted unit tests. |
 | **SOS Estimation (State of Safety)** | **Implemented** | Multi-Layer Safety Gate | Evaluates composite safety state (`NORMAL`, `WARNING`, `FAULT`, `UNKNOWN`) based on BDU state, PMU quality, sensor validity, TMU thermal zone, and insulation diagnostic. | Implemented in `software/protection/lfp_16s_state_of_safety.py`. Explicit modeled faults take precedence. |

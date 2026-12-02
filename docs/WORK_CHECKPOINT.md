@@ -1,6 +1,6 @@
 # Project progress checkpoint — intelligent 16S BMS
 
-## Current repository reconciliation — 2 December 2026
+## Current repository reconciliation — 3 December 2026
 
 - The latest commit adds initial BMS16S-A1 STM32G474VET3 firmware source and
   its host state-machine regression test.
@@ -9,12 +9,22 @@
   fresh board binary or target-device test is claimed.
 - The BMS16S-A1 KiCad project contains a generated 10-layer PCB, Gerber/drill
   outputs, and a saved DRC report. These remain unmanufactured and unvalidated.
-- `python -m pytest tests/unit -q` currently reports **114 passed**.
+- The last full `python -m pytest tests/unit -q` run (2 December 2026) reported
+  **114 passed**.
 - The archived `results/regression/regression_report.json` remains a
   24 November report and records 57 PASS / 1 FAIL out of 58 stages; it must
-  not be described as a fully passing 58/58 run. One failure is generated-report
-  validation for missing explicit limitations in `lfp_soc_cv_metrics.json`.
+  not be described as a fully passing 58/58 run. The report's single
+  generated-report validation failure is historical; the current
+  `lfp_soc_cv_metrics.json` includes a `limitations` field.
   This reconciliation supersedes earlier 58/58 and 113-test checkpoint claims.
+- LFP SOC AI inference is enabled through the TensorFlow path in
+  `BatteryAIEstimators.predict_soc_window(..., chemistry="LFP")`. Its recorded
+  11-cycle holdout reports 5.363 SOC percentage-point MAE and 26.888-point
+  maximum absolute error; it is not cell-held-out or multi-cell validation.
+  The dashboard endpoint uses the separate Seville RF/GBT model, whose
+  cumulative-throughput target/feature overlap prevents treating its low
+  average error as independent SOC accuracy evidence. All AI remains
+  research-only and outside protection/control.
 
 ## Current scope/status update — 21 November 2026
 
@@ -42,7 +52,8 @@ operation is included.
 - Current SOC/SOH/RUL evaluations are documented as research evidence.
   Independent multi-pack validation and production accuracy thresholds are
   deferred; AI remains `RESEARCH_ONLY`, warning-quality, and outside primary
-  protection/control. LFP SOC AI remains disabled.
+  protection/control. At this checkpoint, the LFP SOC AI path was still
+  disabled; ADR-013 supersedes that status on 3 December 2026.
 - Updated the decision log (ADR-010 to ADR-012), requirements/assumptions
   records, hardware status/design basis, portfolio evidence register, active
   reconciliation, both source trackers, GOV-003 addendum, and current Word
@@ -166,8 +177,10 @@ The following are explicitly not active pending tasks in this portfolio
 revision. They require a new scope or new external inputs:
 
 1. Independent multi-pack SOH/RUL validation and any production accuracy claim.
-2. LFP SOC AI development; it remains disabled, with the current software
-   coulomb-counting/OCV estimator as the LFP baseline.
+2. Independent cell-/temperature-generalized validation of LFP SOC AI. A
+   research inference path is now enabled; coulomb-counting/OCV remains the
+   software baseline and the available SOC labels do not establish independent
+   generalization evidence.
 3. Vehicle-specific acceptance thresholds, hardware ratings, and coverage
    targets; no owner-approved values or controlled application requirements
    were supplied.

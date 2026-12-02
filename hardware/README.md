@@ -1,6 +1,8 @@
 # BMS16S-A1 – 16S LiFePO4 BMS, passive + active balancing
 
-This replaces the old `hardware/` tree. The old README and other `.md` files are out of date, so nothing here was taken from them.
+This directory contains the BMS16S-A1 schematic, PCB, manufacturing-support
+files, and initial STM32 firmware source. The design has not been fabricated
+or validated on hardware.
 
 **Current state — 2 December 2026:** the BMS16S-A1 schematic and 10-layer PCB
 artifacts are present, plus an initial STM32G474VET3 PlatformIO firmware

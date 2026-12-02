@@ -3,12 +3,12 @@
 
 ## ADR-004: LFP SOC AI Scope
 
-Status: Accepted for the current software release
+Status: Superseded on 3 December 2026 by ADR-013. The following records the
+earlier release decision; its LFP AI prohibition is no longer current.
 
-Decision: Keep the supplied SOC CNN-LSTM restricted to its documented NMC
-training domain. Do not enable it for LFP, and do not train or report an LFP SOC
-AI model from the currently prepared datasets. Continue using the documented
-LFP coulomb-counting/OCV-fusion software estimator as the LFP SOC baseline.
+Historical decision: Keep the supplied SOC CNN-LSTM restricted to its
+documented NMC training domain. At that time, LFP AI was not enabled, and
+coulomb-counting/OCV fusion remained the LFP SOC baseline.
 
 Rationale: The supplied SOC model was verified on held-out NMC069 sequences,
 but that does not establish LFP performance. The available Seville records
@@ -199,12 +199,14 @@ Evidence: `hardware/requirements-status.md`,
 
 ## ADR-012: Keep AI Evidence Research-Only and Close Current Evaluation Tasks
 
-Status: Accepted for the current software portfolio revision on 21 November
-2026.
+Status: Superseded on 3 December 2026 by ADR-013 only for the LFP SOC
+availability statement. Its research-only and protection-boundary decisions
+remain current.
 
 Decision: Retain the completed SOC/SOH/RUL evaluations as research evidence.
-Keep AI outputs warning-quality and outside the protection/control path. Keep
-LFP SOC AI disabled. Mark the current SOH/RUL evaluation tasks complete for
+Keep AI outputs warning-quality and outside the protection/control path. The
+then-current LFP SOC AI disablement is superseded by ADR-013. Mark the current
+SOH/RUL evaluation tasks complete for
 the evidence produced, while explicitly deferring independent multi-pack
 validation and production accuracy thresholds from the current scope.
 
@@ -221,6 +223,29 @@ Evidence: `models/ai/README.md`,
 `results/metrics/lfp_ai_protocol_group_validation.json`,
 `results/metrics/lfp_rul_group_cross_validation.json`, and
 `results/metrics/lfp_rul_external_pack_validation.json`.
+
+## ADR-013: Enable LFP SOC AI for Research Inference
+
+Status: Accepted for research software scope on 3 December 2026.
+
+Decision: Expose the LFP TensorFlow SOC model through
+`BatteryAIEstimators.predict_soc_window(..., chemistry="LFP")`. Keep it
+optional, `RESEARCH_ONLY`, warning-quality, and outside the primary SOC
+baseline, protection, balancing, and actuation paths. Coulomb counting with
+OCV fusion remains the LFP software baseline.
+
+Evidence: `software/estimation/ai_battery_estimators.py`,
+`models/ai/lfp_soc_tensorflow.keras`,
+`results/metrics/lfp_soc_tensorflow_metrics.json`, and
+`tests/unit/test_ai_model_integration.py`.
+
+The recorded cycle-level holdout reports 5.363 SOC percentage-point MAE,
+7.593-point RMSE, and 26.888-point maximum absolute error across 13,186
+sequence windows from 11 held-out cycles. It does not establish cell-held-out,
+multi-cell, temperature-generalized, or field performance. The unit test needs
+the optional TensorFlow dependency and is skipped when that dependency is
+unavailable. The Seville RF/GBT estimator has separate target/feature overlap
+and is not independent SOC accuracy evidence; see `models/ai/README.md`.
 
 ## ADR-003: Active Balancing Software Abstraction
 

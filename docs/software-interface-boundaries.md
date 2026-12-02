@@ -106,12 +106,21 @@ MAE and 564-cycle RUL MAE for the selected three-feature model. A separate
 11-fold protocol-group evaluation reports 650-cycle RUL MAE; an external
 single-pack dataset-boundary stress test reports 546-cycle MAE but does not
 provide an independent end-of-life target. These results are research-only;
-RUL uncertainty remains large. LFP
-SOC AI stays disabled: Seville covers one cell and UConn has no temperature
-channel. Feature contracts, label construction and scores are in
-`models/ai/README.md`. All AI estimates serialize with warning quality and are
-excluded from primary protection. The twofold noise check remains an additional
-rule-based disturbance test, not AI evidence.
+RUL uncertainty remains large.
+
+LFP SOC AI inference is available through
+`BatteryAIEstimators.predict_soc_window(..., chemistry="LFP")`, using the
+optional TensorFlow temporal model. Its recorded 11-cycle holdout reports
+5.363 SOC percentage-point MAE and 26.888-point maximum absolute error; it
+does not establish cell-held-out or multi-cell performance. A separate
+Seville RF/GBT path exists, but its label is derived from cumulative
+coulomb-counted capacity that is also an input feature, so its near-zero MAE
+is not independent SOC accuracy evidence. The LFP coulomb-counting/OCV-fusion
+estimator remains the software baseline. Feature contracts, target
+construction and metrics are in `models/ai/README.md`. All AI estimates
+serialize with warning quality and are excluded from primary protection. The
+twofold noise check remains an additional rule-based disturbance test, not AI
+evidence.
 
 The mode-level BDU abstraction represents DRIVE, CHARGE, PARK, FAULT, and a
 latched EMERGENCY_DISCONNECT state. It resolves operating-mode requests and

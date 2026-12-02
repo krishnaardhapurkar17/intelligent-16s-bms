@@ -1,39 +1,135 @@
-# Intelligent 16S Battery Management System
+# 16S LFP Battery Management System
 
-**Current repository state:** 2 December 2026
+![Cover illustration for the 16S LFP Battery Management System engineering prototype](docs/figures/bms16s-product-cover.svg)
 
-The project now includes a 10-layer KiCad PCB design, generated
-manufacturing files, and an initial PlatformIO firmware skeleton for the
-STM32G474VET3. The firmware is host-tested but not installed or validated on
-hardware. The unit suite currently reports 114 passing tests. Generated
-outputs and all hardware claims remain subject to the safety boundaries below.
+**Repository status:** 3 December 2026 · engineering prototype and research
+software; not validated for battery or vehicle deployment.
 
-A systems-engineering project for a 16-series-cell (16S) battery management
-system (BMS). It combines lithium-iron-phosphate (LFP) pack simulation,
-protection and diagnostics software, research estimators, and a 10-layer KiCad
-printed circuit board (PCB) design.
+This project develops and evaluates software and electronics for a
+16-series-cell (16S) lithium iron phosphate (LFP) battery management system.
+It brings together pack simulation, SOC/SOH/RUL estimation, diagnostics and
+protection logic, STM32G474VET3 firmware source, and a 10-layer KiCad board
+design. The software models and board files are engineering evidence, not a
+finished, certified, or field-deployed BMS.
 
-The repository keeps implementation, verification evidence, design
-assumptions, and known limits together. It is an engineering project, not a
-certified product.
+The current PCB is a design study; the firmware is not validated on target
+hardware. Do not connect a battery or vehicle to this design.
 
 ## System overview
 
-A 16S pack connects 16 cells in series. This project models the pack and
-develops supporting software and hardware design artifacts:
+A 16S pack connects sixteen cells in series. The repository models selected
+pack behavior and implements software modules around that model. The diagram
+shows the boundary between simulation, advisory estimates, firmware source,
+and hardware design evidence; it is not a validated physical data path.
 
-- Cell and pack models for voltage, current, temperature, and dynamic response.
-- Software estimates for state of charge (SOC), state of health (SOH), state
-  of power (SOP), state of safety (SOS), and remaining useful life (RUL).
-- Modular diagnostics, fault handling, supervisory control, and battery
-  disconnect unit (BDU) state logic.
-- Simulations for passive balancing, precharge, and selected injected faults.
-- AI estimator integration with explicit chemistry and input-data contracts.
-- A KiCad schematic, 10-copper-layer PCB layout, Gerber files, and drill files.
-- Unit tests, regression checks, and machine-readable experiment evidence.
+```mermaid
+flowchart LR
+    subgraph SIM["Software models and simulation"]
+        CELL["16S LFP reference inputs"]
+        PLANT["Pack / ECM scenarios"]
+        SENSE["Virtual measurements"]
+        CELL --> PLANT --> SENSE
+    end
+    subgraph EST["Estimation and diagnostics"]
+        SOC["SOC: coulomb count + OCV<br/>LFP AI research inference available"]
+        HEALTH["SOH / RUL<br/>research models"]
+        DIAG["Sensor, voltage,<br/>thermal diagnostics"]
+        SENSE --> SOC
+        SENSE --> HEALTH
+        SENSE --> DIAG
+    end
+    subgraph CTRL["Software supervisory and protection models"]
+        SUP["Supervisory controller"]
+        BDU["BDU state logic"]
+        DIAG --> SUP --> BDU
+    end
+    SOC -.->|advisory only| SUP
+    HEALTH -.->|advisory only| SUP
+    subgraph DESIGN["Separate hardware design evidence"]
+        MCU["STM32G474VET3<br/>firmware source"]
+        PCB["KiCad schematic +<br/>10-layer PCB study"]
+        MCU -.->|not target-validated| PCB
+    end
+    BDU -.->|no physical actuation demonstrated| MCU
+    SIM --> REPORTS["Tests, reports,<br/>virtual dashboard"]
+    EST --> REPORTS
+    CTRL --> REPORTS
+```
 
-These are model and design outputs. They do not prove that the system will work
-with a physical battery, charger, vehicle, or load.
+Included: cell/pack simulations, SOC/SOH/SOP/SOS/RUL software, diagnostics,
+fault injection, passive/active-balancing behavioral models, a BDU state
+machine, message contracts, STM32 firmware source, a browser dashboard, and a
+KiCad schematic/PCB design package. None alone demonstrates behavior on a
+physical battery, charger, vehicle, or load.
+
+## PCB design preview
+
+These are KiCad CAD-view images of the board design, not photographs of a
+manufactured assembly. The detail is a crop from the same top-side view; some
+footprints do not have detailed 3D bodies. Open the KiCad project for the
+editable board and schematic.
+
+![Top-side KiCad 3D CAD view of the BMS16S-A1 PCB design](docs/figures/bms16s-a1-3d-top.jpg)
+
+![Detail crop of the BMS16S-A1 PCB CAD view](docs/figures/bms16s-a1-3d-detail.jpg)
+
+The [footprint-placement preview](hardware/kicad/bms16s_placement.png) shows
+the board layout from above. Source design and manufacturing-output files are
+in [`hardware/kicad/`](hardware/kicad/); their presence does not mean the board
+has been fabricated, assembled, or electrically validated.
+
+## AI models and evaluation evidence
+
+The repository includes inference paths for SOC, SOH, and RUL, with separate
+chemistry domains and substantial evidence limits. LFP SOC AI inference is
+**implemented and enabled in the software API**; it remains an optional,
+research-only path, not the default coulomb-counting/OCV SOC baseline and not
+part of primary protection.
+
+The Python adapter exposes the LFP TensorFlow model. The dashboard's current
+LFP SOC endpoint uses the separate Seville RF/GBT model described below; it
+does not serve the TensorFlow model.
+
+| Output | Model and evidence | Result in the recorded evaluation | Important limitation |
+|---|---|---|---|
+| LFP SOC | TensorFlow multi-scale temporal CNN + bidirectional GRU + attention; 11 whole cycles held out from the Seville dataset (13,186 windows) | MAE **5.363 percentage points**, RMSE **7.593 points**, R² **0.9505**; maximum absolute error **26.888 points** | Same dataset, cycle-level rather than cell-level holdout; no independent multi-cell validation. TensorFlow is optional, and the current environment lacks it, so the model's inference test is skipped here. |
+| LFP SOC (tree ensemble) | Random Forest + gradient-boosted trees; holdout by discharge file | Stored report: MAE **0.0071 points**, RMSE **0.332 points**, maximum error **73.139 points** | The target is constructed from coulomb throughput and the features include cumulative removed capacity. The near-zero MAE is not independent SOC validation; the large maximum error also matters. |
+| LFP SOH | Portable forest trained on UConn LFP reference-performance tests; whole-cell development holdout | MAE **2.66 SOH points**, RMSE **3.34 points**, R² **0.647** | Research evidence; development holdout, not independent product validation. |
+| LFP RUL | Portable forest on UConn LFP data; leave-one-protocol-group-out evaluation | MAE **650 cycles**, RMSE **943 cycles**, maximum error about **4,608 cycles** | High error; same dataset used during model development. A separate one-pack stress evaluation uses dataset-endpoint labels and does not establish pack-to-pack performance. |
+| NMC SOC | CNN-LSTM evaluated on held-out NMC069 data at 5 °C | MAE **2.0014 points**, maximum error **12.0519 points** | Narrow NMC-only evaluation; not LFP evidence. |
+| NMC/NMC-LCO SOH/RUL | Portable inference from exported NASA-dataset ensembles | Python outputs match embedded MATLAB reference predictions; this checks export parity, not prediction accuracy | No independent accuracy metric is claimed in this repository; chemistry-gated and research-only. |
+
+All AI estimates are marked `RESEARCH_ONLY` and warning-quality. They must not
+command balancing, contactors, charging, or primary protection. Metrics,
+feature contracts, source-data limits, and reproduction instructions are in
+[`models/ai/README.md`](models/ai/README.md). These results do not establish
+production accuracy or deployment readiness.
+
+## Development and commercialization roadmap
+
+Progress is gate-based; no delivery dates or commercialization commitments
+are claimed.
+
+1. **Complete software integration:** finish board-facing sensor/communication
+   drivers, retain fail-safe startup, and verify firmware on the STM32 target
+   with controlled test inputs.
+2. **Review and build an engineering prototype:** resolve schematic/BOM and
+   3D-model gaps, complete independent electrical/thermal/DFM review, then
+   fabricate and inspect a low-risk prototype. No pack connection before
+   review and an approved test plan.
+3. **Bench validation:** characterize measurement accuracy, isolation,
+   balancing, contactor/precharge behavior, fault response, and EMC with
+   current-limited laboratory equipment and documented acceptance criteria.
+4. **Battery-in-the-loop validation:** only after bench gates, use an
+   appropriately controlled pack and qualified facility to validate
+   application-specific operating limits and safety behavior.
+5. **Productization decision:** establish customer/application requirements,
+   independent safety and regulatory pathways, manufacturing controls,
+   sourcing, service, and product-liability plans before any commercialization
+   or vehicle-deployment claim.
+
+Every phase above is future work. No battery validation, vehicle deployment,
+certification, or EV readiness is claimed.
 
 ## Engineering approach
 
@@ -58,14 +154,19 @@ proof of safety or product readiness.
 
 The saved PCB design-rule-check (DRC) report records zero violations and zero
 unconnected pads. It excludes some checks. This result applies to the saved
-design files only.
+design files only. The last full unit-suite run (2 December 2026) reported
+**114 passed tests**.
+The archived regression report records **57 PASS / 1 FAIL of 58 stages**; the
+failing stage is a generated-report validation check from that archived run.
+The current LFP SOC CV metrics file includes a `limitations` field. Do not
+describe the archived report as a full pass.
 
 ## Project status and safety boundaries
 
-The repository contains software models, tests, simulation reports, a KiCad
-design, and PCB manufacturing output files. The PCB artifacts show a
-10-copper-layer design. The saved DRC report is not evidence that the board has
-been manufactured, assembled, or tested.
+The repository contains software models, tests, simulation reports, initial
+STM32 firmware source, a KiCad design, and PCB manufacturing output files. The
+PCB artifacts show a 10-copper-layer design. The saved DRC report is not
+evidence that the board has been manufactured, assembled, or tested.
 
 Important project boundaries:
 
@@ -73,7 +174,7 @@ Important project boundaries:
 - The battery cell data and current values used in simulations are reference
   inputs. They are not approved operating limits.
 - AI estimates are research results. They must not control primary battery
-  protection or replace tested protection logic.
+  protection or replace validated protection logic.
 - The active-balancing hardware is not an approved build or procurement
   baseline.
 - External high-voltage switching components are not selected.
@@ -88,6 +189,10 @@ Important project boundaries:
 The repository includes a 10-copper-layer PCB design. The KiCad board file is
 `hardware/kicad/bms16s.kicad_pcb`. The repository also includes the schematic,
 Gerber files, drill files, bill of materials, netlist, and a PDF schematic.
+An initial PlatformIO firmware implementation targets the STM32G474VET3. Its
+state machine has host-side regression checks, but the firmware has not been
+flashed to or validated on the target board; the board-facing sensor and
+communication drivers remain integration points.
 
 The saved DRC report is `hardware/kicad/DRC.rpt`. It reports zero violations
 and zero unconnected pads. The report excludes some checks. A clean report
@@ -203,10 +308,15 @@ Install the optional dependency for the supplied SOC neural-network model:
 python -m pip install -r environment/requirements-ai.txt
 ```
 
-The supplied NMC and NMC/LCO models and the LFP SOH/RUL models are research
-tools. Their results are not suitable for safety decisions. The LFP SOC AI
-path is disabled because the available data do not support the required
-independent validation.
+LFP SOC AI inference is implemented and enabled through
+`BatteryAIEstimators.predict_soc_window(..., chemistry="LFP")`. Install the
+optional TensorFlow dependency to run it. This is a research path, not a
+validated production feature; the default LFP SOC baseline remains coulomb
+counting/OCV fusion.
+
+The supplied NMC/NMC-LCO and LFP SOH/RUL models are also research tools and are
+not suitable for safety decisions. The evaluation records and limitations for
+each chemistry/model family are summarized above and detailed in the AI guide.
 
 See [models/ai/README.md](models/ai/README.md) for model inputs, data sources,
 validation results, and limits.

@@ -1,12 +1,16 @@
 # Technical Documentation: Industry-Grade 16S Battery Management System (BMS)
 ## Interactive Digital Twin & Virtual Demonstration Platform
 
-**2 December 2026 reconciliation:** the detailed sections below include
+**3 December 2026 reconciliation:** the detailed sections below include
 historical ESP32-S3, FreeRTOS, CAN-frame, and physical-release concepts that
 are not the current implemented baseline. The repository now contains initial
 STM32G474VET3 firmware, a 10-layer routed KiCad BMS16S-A1 PCB design,
 generated manufacturing files, and Python software models. Current firmware
 status is host-tested only; no target hardware or battery has been validated.
+LFP SOC AI inference is enabled as research software. Its cycle-level
+evaluation, dashboard model distinction, and limitations are documented in
+[`models/ai/README.md`](../models/ai/README.md); AI remains outside protection
+and actuation.
 
 ---
 

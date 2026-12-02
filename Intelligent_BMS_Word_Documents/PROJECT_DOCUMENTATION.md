@@ -218,10 +218,13 @@ The repository also contains earlier technical prose with different example prec
 The repository contains both supplied NMC/NMC-LCO model assets and separate LFP RPT-derived SOH/RUL forests. These model families have different training domains and feature contracts; they must not be interchanged.
 
 - The supplied SOC CNN-LSTM is NMC-domain and consumes a 30-sample, 10 Hz window of voltage, current and temperature. Its reported held-out evaluation is on NMC069 at 5 °C; it is not LFP evidence.
+- The LFP TensorFlow SOC model is enabled for research inference through `BatteryAIEstimators.predict_soc_window`. Its 11-cycle holdout (13,186 sequence windows) reports 5.363 SOC percentage-point MAE, 7.593-point RMSE, and 26.888-point maximum absolute error. It is not cell-held-out or multi-cell validation; TensorFlow is optional.
+- The dashboard endpoint uses a separate Seville RF/GBT SOC estimator. Its target is derived from cumulative capacity removed, also supplied as an input feature; the reported 0.0071-point MAE is therefore not independent accuracy evidence, and its maximum error is 73.139 points.
 - The supplied SOH/RUL ensembles are trained on NASA NMC/LCO 18650 data and require their documented feature contract.
+- Their portable Python implementations are checked against embedded MATLAB reference predictions. That is inference-parity evidence, not held-out predictive-accuracy evidence; no independent NMC/NMC-LCO SOH/RUL accuracy metric is claimed.
 - Separate LFP SOH/RUL forests are trained from UConn 64-cell LFP/graphite reference-performance-test data. The documented whole-cell development holdout reports SOH MAE 2.66 percentage points and selected RUL MAE about 564 cycles. These development holdouts were inspected during model development.
 - The selected three-feature LFP RUL model reports about 650-cycle MAE in 11-fold protocol-group evaluation. A separate one-pack, 3,000-cycle dataset stress evaluation reports about 546-cycle MAE, but its labels are defined by the dataset's final cycle and do not establish independent pack-to-pack or true end-of-life generalization.
-- LFP SOC AI remains disabled under ADR-004 because the available data do not support the required independent, temperature-aware, cell-held-out validation.
+- The LFP TensorFlow SOC model is now available for research inference under ADR-013. Its held-out-cycle evaluation is not cell-held-out or multi-cell validation; the coulomb-counting/OCV-fusion estimator remains the LFP SOC baseline.
 - AI outputs remain `RESEARCH_ONLY` / warning quality and are excluded from primary protection and control.
 
 Detailed model contracts and evaluation notes are in `models/ai/README.md`, `docs/software-interface-boundaries.md`, and the metric JSON files under `results/metrics/`.

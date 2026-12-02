@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title description">
+  <title id="title">16S LFP Battery Management System</title>
+  <desc id="description">Concept illustration for a battery management engineering prototype, not a physical product render.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08131f"/>
+      <stop offset="1" stop-color="#102c38"/>
+    </linearGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b665f"/>
+      <stop offset="1" stop-color="#123a42"/>
+    </linearGradient>
+    <linearGradient id="cell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6f4f1"/>
+      <stop offset="1" stop-color="#9fc6c3"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#90c8c0" stroke-opacity=".08"/>
+    </pattern>
+    <filter id="shadow" x="-.3" y="-.3" width="1.8" height="1.8">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="520" rx="28" fill="url(#background)"/>
+  <rect width="1200" height="520" rx="28" fill="url(#grid)"/>
+  <circle cx="990" cy="210" r="220" fill="#22b8a5" opacity=".09" filter="url(#shadow)"/>
+  <path d="M0 430C250 360 390 520 660 425s370-110 540-50v145H0Z" fill="#07101a" opacity=".42"/>
+
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="72" y="105" fill="#75d9ca" font-size="17" font-weight="700" letter-spacing="3">BMS16S-A1 · ENGINEERING PROTOTYPE</text>
+    <text x="72" y="182" fill="#f3f8f7" font-size="43" font-weight="700">16S LFP Battery</text>
+    <text x="72" y="237" fill="#f3f8f7" font-size="43" font-weight="700">Management System</text>
+    <text x="74" y="285" fill="#b5c9cc" font-size="19">Simulation · Estimation · Protection Logic · PCB Design</text>
+    <rect x="72" y="332" width="421" height="42" rx="21" fill="#123d42" stroke="#2b8a7f"/>
+    <text x="93" y="359" fill="#c6f4e9" font-size="15" font-weight="600">16-SERIES LFP · MODEL + HARDWARE DESIGN STUDY</text>
+    <text x="73" y="435" fill="#f1c47b" font-size="14" font-weight="700" letter-spacing="1.5">NOT BATTERY-VALIDATED · NOT EV-DEPLOYMENT-READY</text>
+    <text x="73" y="465" fill="#94a9ae" font-size="13">Cover artwork is conceptual; it is not a photograph or PCB render.</text>
+  </g>
+
+  <g transform="translate(720 94)">
+    <path d="M32 84 279 17l159 58-247 70Z" fill="#07131b" opacity=".5"/>
+    <path d="m22 63 248-67 164 60-249 72Z" fill="url(#board)" stroke="#57c3b0" stroke-width="2"/>
+    <path d="m185 128 249-72v14l-249 73Z" fill="#0b2a34" stroke="#277f77"/>
+    <path d="m22 63 163 65v15L22 78Z" fill="#10434a" stroke="#277f77"/>
+    <path d="m47 62 77-21m20 11 89-24m15 34 71-20m-32 44 100-28m-273 9 90 36m35-60 70 27m-23-50 73 27" fill="none" stroke="#98d9b8" stroke-opacity=".65" stroke-width="2"/>
+    <g fill="#e8f1ee" stroke="#a8c6c1" stroke-width="1">
+      <path d="m66 42 21-6 15 6-21 6Z"/><path d="m99 33 21-6 15 6-21 6Z"/>
+      <path d="m132 24 21-6 15 6-21 6Z"/><path d="m165 15 21-6 15 6-21 6Z"/>
+      <path d="m198 7 21-6 15 6-21 6Z"/><path d="m231-2 21-6 15 6-21 6Z"/>
+    </g>
+    <g transform="translate(280 27)">
+      <path d="m0 14 65-18 50 18-65 19Z" fill="#10212a" stroke="#8ba7ac"/>
+      <path d="m11 14 52-14 40 14-52 15Z" fill="#263741"/>
+      <g stroke="#d7a85f" stroke-width="3">
+        <path d="m-4 9 8 3m-2 7 8 3m36-24 8 3m-2 7 8 3m36-24 8 3m-2 7 8 3"/>
+      </g>
+      <text x="36" y="18" fill="#dbe8e6" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700">BMS</text>
+    </g>
+    <g transform="translate(72 117)">
+      <rect x="0" y="0" width="28" height="48" rx="3" fill="url(#cell)" stroke="#d8e7e2"/>
+      <rect x="5" y="-4" width="18" height="5" rx="1" fill="#d5aa62"/>
+      <path d="M12 12h5v8h6l-11 15v-9H7Z" fill="#3c887f"/>
+    </g>
+  </g>
+</svg>

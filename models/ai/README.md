@@ -1,7 +1,9 @@
 # Supplied battery AI model integration
 
-**Reconciled:** 2 December 2026. The AI model scope has not changed; all
-SOH/RUL estimates remain research-only and LFP SOC AI remains disabled.
+**Reconciled:** 3 December 2026. LFP SOC AI inference is implemented and
+enabled in `BatteryAIEstimators`; it is still an optional, research-only
+estimate and is not the default SOC baseline or part of primary protection.
+All model estimates remain warning-quality and `RESEARCH_ONLY`.
 
 This directory contains runtime-ready assets derived from the user's `AI models/`
 folder. The MATLAB SOH and RUL ensembles were exported with
@@ -14,15 +16,21 @@ the JSON exports; MATLAB is needed only to regenerate them.
 
 | Output | Runtime model | Input | Training domain |
 |---|---|---|---|
-| SOC | `soc_cnn_lstm.keras` | 30 consecutive 10 Hz samples of voltage (V), current (A), and temperature (°C) | LG INR 21700 NMC cells |
+| SOC | `soc_cnn_lstm.keras` | 30 samples of voltage, current, and temperature | LG INR 21700 NMC cells |
+| SOC | `lfp_soc_tensorflow.keras` (`SOC-LFP-TF-MS-TCN-BIGRU-ATTN`) | 30 samples × five normalized features: voltage, current, temperature, dV/dt, and cumulative charge | Universidad de Sevilla LFP 32700 cycles |
+| SOC | `lfp_soc_rf_model.json` + `lfp_soc_gbt_model.pkl` | Seven engineered per-timestep features, including cumulative charge removed | Seville LFP discharge traces |
 | SOH | `soh_ensemble.json` | `cycle`, `Re`, `Rct`, `ambient_temperature`, `capacity_fade`, `delta_Capacity` | NASA NMC/LCO 18650 cells |
 | RUL | `rul_ensemble.json` | `cycle`, `SOH`, `Re`, `Rct`, `ambient_temperature`, `capacity_fade`, `delta_Capacity` | NASA NMC/LCO 18650 cells |
 
 Use `software.estimation.ai_battery_estimators.BatteryAIEstimators`. Pass an
-explicit `chemistry` to every prediction. The supplied NMC/NMC-LCO assets do
-not accept LFP. Separate LFP SOH/RUL forests are documented below. Estimates
-are marked `RESEARCH_ONLY`; `AIEstimate.to_message()` emits `WARNING` quality.
-These models must not replace the LFP estimators or primary protection path.
+explicit `chemistry` to every prediction. The supplied NMC/NMC-LCO models
+reject LFP; the LFP model paths accept LFP. Estimates are marked
+`RESEARCH_ONLY`; `AIEstimate.to_message()` emits `WARNING` quality. They must
+not replace the default LFP SOC estimator or primary protection path.
+
+The dashboard's LFP SOC endpoint currently selects the Seville RF/GBT model
+(`SOC-LFP-SEVILLE-ENSEMBLE`). The TensorFlow LFP SOC model is exposed by the
+Python inference adapter, not by that dashboard endpoint.
 
 SOC normalization ranges and sequence length are held in
 `soc_norm_constants.json`; training metrics and split metadata are in
@@ -40,7 +48,47 @@ From the project root, run `matlab -batch "run('tools/export_matlab_ensembles.m'
 The exporter writes reference features and predictions with each JSON asset so
 that Python/MATLAB numerical parity can be tested after re-exporting.
 
-## LFP RPT models
+## LFP SOC models
+
+### TensorFlow temporal model
+
+`BatteryAIEstimators.predict_soc_window(window, chemistry="LFP")` loads
+`lfp_soc_tensorflow.keras`. It uses a 30-step, five-feature input and a
+multi-scale temporal CNN, stacked bidirectional GRU, and multi-head temporal
+attention. TensorFlow is an optional dependency from
+`environment/requirements-ai.txt`. The model artifact and inference code are
+present; the unit test is skipped when TensorFlow is not installed. This path
+is enabled for research inference, not for safety-control use.
+
+The recorded evaluation holds out 11 whole cycles (13,186 overlapping
+sequence windows) from the Universidad de Sevilla 32700 LFP dataset. It
+reports MAE 5.363 SOC percentage points, RMSE 7.593 points, R² 0.95052,
+95th-percentile absolute error 16.349 points, and maximum absolute error
+26.888 points. This is a cycle-level holdout from the same dataset, not a
+cell-held-out or external multi-cell test. See
+`results/metrics/lfp_soc_tensorflow_metrics.json` and
+`lfp_soc_tf_metadata.json`.
+The recorded inference latency (169.5 ms median, 468.5 ms p95) is for the
+evaluation environment and is not an embedded MCU timing result.
+
+### Seville tree ensemble
+
+The older `LFPSocEstimator` combines a portable Random Forest (0.35 weight)
+and gradient-boosted trees (0.65 weight). The recorded file-level holdout
+reports MAE 0.0071 SOC points, RMSE 0.332 points, and maximum absolute error
+73.139 points. Those tiny average errors are not evidence of independent SOC
+accuracy: its target is defined from coulomb-counted capacity removed, and
+`cap_removed_ah` is also an input feature. The target/feature overlap creates
+direct label leakage risk; the maximum error is also large. Treat this
+evaluation as a pipeline experiment, not a validated SOC-performance claim.
+The source dataset represents one cell and discharge traces, not a pack or
+charge operation. See `results/metrics/lfp_soc_model_metrics.json`.
+
+The default LFP SOC software baseline remains coulomb counting with OCV
+fusion. LFP AI inference being available does not make it the default or
+independently validated.
+
+## LFP SOH/RUL RPT models
 
 `lfp_soh_ensemble.json` and `lfp_rul_ensemble.json` are portable randomized
 regression forests trained by `tools/train_lfp_tree_models.py` from the UConn
@@ -85,12 +133,12 @@ current and earlier RPTs only. Pulse resistance is approximated from the first
 pulse sample against its preceding sample; it is not separate `Re`/`Rct`
 measurement. Both models emit research-only, warning-quality estimates.
 
-The LFP SOC AI path remains disabled by ADR-004. Seville provides one cell only
-and the UConn time series lacks temperature; the available data do not support
-a cell-held-out validation of a temperature-aware SOC model. The supplied SOC
-CNN-LSTM remains NMC-only. The documented LFP coulomb-counting/OCV-fusion
-estimator remains the software SOC baseline until suitable independent LFP
-reference data are available.
+The supplied SOC CNN-LSTM remains NMC-only. The LFP TensorFlow SOC model is
+available as research inference, but current evidence does not establish
+cell-held-out, temperature-generalized, or independent multi-cell performance.
+The Seville tree ensemble has target/feature overlap described above. Keep
+coulomb-counting/OCV fusion as the LFP software SOC baseline and keep every AI
+estimate outside protection and actuation.
 
 To reproduce preprocessing and training from the project root, run
 `python tools/prepare_lfp_dataset.py --all` and then
@@ -100,11 +148,21 @@ To reproduce preprocessing and training from the project root, run
 uses `--split protocol-group` and writes its alternate models under
 `results/raw/lfp/protocol_group_models/`.
 
-## Current portfolio disposition — 21 November 2026
+## Supplied NMC/NMC-LCO SOH/RUL exports
 
-The current SOC/SOH/RUL evaluation work is complete as exploratory evidence;
-it is not a production or safety validation. Do not add independent-pack
-accuracy claims or acceptance thresholds without suitable separately sourced
-ground-truth data. That additional validation is outside the current project
-scope, not an active pending task. Preserve `RESEARCH_ONLY`/warning quality,
-the chemistry/domain limits, and the prohibition on AI control of protection.
+The MATLAB-derived `soh_ensemble.json` and `rul_ensemble.json` have portable
+Python inference implementations. Tests compare predictions on embedded
+reference rows with the exported MATLAB predictions; this is serialization and
+inference parity evidence, not held-out predictive-accuracy evidence. No
+independent SOH/RUL accuracy metric is claimed here. Use only with the
+documented NMC/NMC-LCO feature contracts and keep outputs research-only.
+
+## Current portfolio disposition — 3 December 2026
+
+SOC/SOH/RUL inference and evaluations are exploratory research evidence, not
+production or safety validation. Do not add independent-pack accuracy claims
+or acceptance thresholds without suitable separately sourced ground-truth
+data. Independent multi-cell/multi-pack validation is outside the current
+project scope, not an active pending task. Preserve `RESEARCH_ONLY`/warning
+quality, chemistry/domain limits, and the prohibition on AI control of
+protection.

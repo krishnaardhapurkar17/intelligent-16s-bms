@@ -1,8 +1,15 @@
 # Source Document Review
 
-**Reconciled:** 2 December 2026. Initial STM32G474VET3 firmware and 10-layer
-KiCad BMS16S-A1 artifacts are now present. They are implementation/design
-evidence only and do not change the review's physical-validation exclusions.
+## Current repository update — 3 December 2026
+
+Subsequent repository changes supersede the earlier current-scope statements
+below where they say PCB layout or all KiCad simulation is deferred. The
+current tree has a routed 10-layer BMS16S-A1 PCB, saved DRC/Gerber/drill files,
+initial STM32G474VET3 firmware source, and an executed standalone
+KiCad/ngspice passive-network testbench. These remain unmanufactured and
+physically unvalidated; the passive-network test is not a full schematic or
+converter simulation. LFP SOC AI inference is now enabled for research use
+under ADR-013, with no independent multi-cell validation.
 
 Reviewed 10 November 2026; follow-up status updated 21 November 2026. This
 review covers the six Word baselines and three workbooks in
@@ -17,14 +24,16 @@ workbook now has a dated current-scope addendum.
 The charter, system requirements specification, architecture/design document,
 verification/validation plan, execution/release plan, and risk/traceability
 document consistently define a simulation-first 16S BMS. They exclude physical
-testing and unsupported automotive safety or compliance claims. For the
-current revision, PCB layout and KiCad SPICE simulation are also deferred;
-physical fabrication and testing remain out of scope.
+testing and unsupported automotive safety or compliance claims. At the
+13 November checkpoint, PCB layout and KiCad SPICE simulation were deferred;
+the later PCB and passive-network simulation additions are described in the
+3 December update above. Physical fabrication and testing remain out of scope.
 
 The SRS defines SYS-F-001 through SYS-F-025 and SYS-NF-001 through SYS-NF-008.
 The V&V plan defines SIM-001 through SIM-020. The original source documents
-retain their historical TBD performance targets; the current portfolio
-acceptance boundary is documented separately in the 21 November addendum below.
+retain their historical TBD performance targets; the 21 November checkpoint
+below records its then-current boundary, superseded where noted by the
+3 December update above.
 
 The source documents specifically require active balancing to be separate from
 the BQ76952 passive bleed feature. At the original review, the repository
