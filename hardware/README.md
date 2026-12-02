@@ -20,16 +20,19 @@ python tools/build.py kicad --check-kicad   # also cross-checks connectivity wit
 ## PCB (`kicad/bms16s.kicad_pcb`)
 
 ### Board specification
-* 270 × 200 mm, 4 layers. Layer use:
+* 270 × 200 mm, 6 layers. Layer use:
   * F.Cu: signals and power
   * In1.Cu: ground planes, one per isolation domain
-  * In2.Cu: a +3V3 plane under the MCU, with the rest left for routing
-  * B.Cu: signals
+  * In2.Cu: +3V3 distribution under the MCU, with remaining area for routing
+  * In3.Cu: additional signal-routing layer
+  * In4.Cu: duplicate ground planes, kept separate by isolation domain
+  * B.Cu: signals and power
 * Four M3 non-plated holes in the corners. They are not connected to any net.
 
 ### Placement
 * All 570 footprints are placed with no courtyard overlaps.
 * Each footprint is linked to its schematic symbol, so Update PCB from Schematic keeps working.
+* Small resistors, capacitors, diodes, ferrites, and LEDs are nudged within 8 mm of their functional group. Moves are kept only when they reduce signal-net half-perimeter wire length (HPWL) and maintain footprint clearance; power/ground nets and large functional components are left to the regional placement. This is a placement heuristic, not a substitute for routing or manual review.
 * Parts are grouped by function:
   * active balancer on the left;
   * AFE and power at the top right;
@@ -59,7 +62,7 @@ python tools/build.py kicad --check-kicad   # also cross-checks connectivity wit
    * the shunt Kelvin pair to BQ76952 SRP/SRN (routed as a differential pair);
    * the USB D+/D− pair (90 Ω);
    * the CAN pairs (120 Ω).
-* `tools/pcb_build.py` regenerates the placement. It needs KiCad's Python with pcbnew; it was written against the KiCad 7 API.
+* `tools/pcb_build.py` regenerates the placement. It needs KiCad's Python with pcbnew; the current board was generated with KiCad 10.0.6.
 * `tools/pcb_check.py` checks for overlaps and for parts placed outside their isolation domain.
 
 ## Contents of `kicad/`

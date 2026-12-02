@@ -1,9 +1,9 @@
 """Board generator (runs under the system python that ships KiCad's pcbnew).
 
-Creates a 4-layer board: outline, mounting holes, footprints linked to the
-schematic symbols (UUID paths), nets, functional placement by region and
-isolation domain, In1 ground planes per domain, copper keep-out strips on
-every isolation barrier. Routing is done afterwards with Freerouting.
+Creates a 6-layer board: outline, mounting holes, schematic-linked footprints,
+nets, connectivity-aware placement by region and isolation domain, separated
+ground planes, and copper keep-out strips on every isolation barrier. Routing
+is done afterwards with Freerouting.
 """
 import os
 import pcbnew
@@ -150,6 +150,151 @@ class Grid:
         return xs[ix] * self.RES, ys[iy] * self.RES
 
 
+def refine_passive_placement(board, movable, excluded_nets):
+    """Reduce signal-net span with small, collision-free moves inside each block."""
+    footprints = {fp.GetReference(): fp for fp in board.GetFootprints()}
+    boxes = {}
+    group_boxes = {}
+    group_for_ref = {}
+    for ref, (region, group, part) in movable.items():
+        group_for_ref[ref] = (region, group)
+        group_boxes.setdefault((region, group), [])
+    for ref, fp in footprints.items():
+        bb = fp.GetBoundingBox(False, False)
+        box = (bb.GetLeft() / 1e6, bb.GetTop() / 1e6,
+               bb.GetRight() / 1e6, bb.GetBottom() / 1e6)
+        boxes[ref] = box
+        if ref in group_for_ref:
+            group_boxes[group_for_ref[ref]].append(box)
+
+    allowed = {}
+    for ref, (region, group, part) in movable.items():
+        group_box = group_boxes[(region, group)]
+        region_box = REG[region]
+        allowed[ref] = (
+            max(region_box[0], min(box[0] for box in group_box) - 8.0),
+            max(region_box[1], min(box[1] for box in group_box) - 8.0),
+            min(region_box[2], max(box[2] for box in group_box) + 8.0),
+            min(region_box[3], max(box[3] for box in group_box) + 8.0),
+        )
+
+    net_pads = {}
+    ref_nets = {}
+    for ref, fp in footprints.items():
+        for pad in fp.Pads():
+            net = pad.GetNetname()
+            if net and net not in excluded_nets:
+                net_pads.setdefault(net, []).append((ref, pad))
+                if ref in movable:
+                    ref_nets.setdefault(ref, set()).add(net)
+
+    def span(nets):
+        total = 0.0
+        for net in nets:
+            points = [(pad.GetPosition().x / 1e6, pad.GetPosition().y / 1e6)
+                      for _, pad in net_pads[net]]
+            if len(points) > 1:
+                total += (max(x for x, _ in points) - min(x for x, _ in points) +
+                          max(y for _, y in points) - min(y for _, y in points))
+        return total
+
+    def collides(ref, candidate):
+        left, top, right, bottom = candidate
+        for other_ref, other in boxes.items():
+            if other_ref == ref:
+                continue
+            if (left < other[2] + GAP and other[0] < right + GAP and
+                    top < other[3] + GAP and other[1] < bottom + GAP):
+                return True
+        return False
+
+    eligible = []
+    for ref, (region, group, part) in movable.items():
+        if part.sym.name.startswith(("R_", "C_", "FB_", "D_", "BAT54S", "LED_")):
+            nets = ref_nets.get(ref, set())
+            if nets:
+                eligible.append((ref, len(nets)))
+    eligible.sort(key=lambda item: (-item[1], item[0]))
+
+    signal_nets = set().union(*ref_nets.values()) if ref_nets else set()
+    before = span(signal_nets)
+    moves = 0
+    for _ in range(4):
+        for ref, _ in eligible:
+            fp = footprints[ref]
+            nets = ref_nets[ref]
+            old_pos = fp.GetPosition()
+            old_x, old_y = old_pos.x / 1e6, old_pos.y / 1e6
+            old_box = boxes[ref]
+
+            dx_total = dy_total = weight_total = 0.0
+            for net in nets:
+                peers = [(peer_ref, pad) for peer_ref, pad in net_pads[net]
+                         if peer_ref != ref]
+                if not peers:
+                    continue
+                peer_x = sum(pad.GetPosition().x / 1e6 for _, pad in peers) / len(peers)
+                peer_y = sum(pad.GetPosition().y / 1e6 for _, pad in peers) / len(peers)
+                weight = 1.0 / len(peers)
+                for pad in fp.Pads():
+                    if pad.GetNetname() == net:
+                        dx_total += (peer_x - pad.GetPosition().x / 1e6) * weight
+                        dy_total += (peer_y - pad.GetPosition().y / 1e6) * weight
+                        weight_total += weight
+            if not weight_total:
+                continue
+
+            target_x = round((old_x + dx_total / weight_total) * 2) / 2
+            target_y = round((old_y + dy_total / weight_total) * 2) / 2
+            candidates = {(old_x, old_y)}
+            for base_x, base_y in ((target_x, target_y), (old_x, old_y)):
+                for offset_x in (-1.0, -0.5, 0.0, 0.5, 1.0):
+                    for offset_y in (-1.0, -0.5, 0.0, 0.5, 1.0):
+                        candidates.add((base_x + offset_x, base_y + offset_y))
+            for distance in (0.5, 1.0, 2.0, 4.0, 8.0):
+                for offset_x, offset_y in ((-1, 0), (1, 0), (0, -1), (0, 1),
+                                           (-1, -1), (-1, 1), (1, -1), (1, 1)):
+                    candidates.add((old_x + offset_x * distance,
+                                    old_y + offset_y * distance))
+
+            best_pos = old_pos
+            best_span = span(nets)
+            min_x, min_y, max_x, max_y = allowed[ref]
+            for candidate_x, candidate_y in candidates:
+                x = round(candidate_x * 2) / 2
+                y = round(candidate_y * 2) / 2
+                shift_x, shift_y = x - old_x, y - old_y
+                if not shift_x and not shift_y:
+                    continue
+                candidate_box = (
+                    old_box[0] + shift_x, old_box[1] + shift_y,
+                    old_box[2] + shift_x, old_box[3] + shift_y,
+                )
+                if (candidate_box[0] < min_x or candidate_box[1] < min_y or
+                        candidate_box[2] > max_x or candidate_box[3] > max_y or
+                        collides(ref, candidate_box)):
+                    continue
+                fp.SetPosition(pcbnew.VECTOR2I(MM(x), MM(y)))
+                candidate_span = span(nets)
+                fp.SetPosition(old_pos)
+                if candidate_span + 1e-6 < best_span:
+                    best_span = candidate_span
+                    best_pos = pcbnew.VECTOR2I(MM(x), MM(y))
+
+            if best_pos != old_pos:
+                shift_x = (best_pos.x - old_pos.x) / 1e6
+                shift_y = (best_pos.y - old_pos.y) / 1e6
+                fp.SetPosition(best_pos)
+                boxes[ref] = (
+                    old_box[0] + shift_x, old_box[1] + shift_y,
+                    old_box[2] + shift_x, old_box[3] + shift_y,
+                )
+                moves += 1
+
+    after = span(signal_nets)
+    print(f"Signal-net placement span: {before:.1f} -> {after:.1f} mm ({moves} passive moves)")
+
+
 def place(fp, x, y, rot=0):
     fp.SetOrientationDegrees(rot)
     fp.SetPosition(pcbnew.VECTOR2I(MM(0), MM(0)))
@@ -159,7 +304,14 @@ def place(fp, x, y, rot=0):
 
 def build_board(prj, out_path, fp_dirs, grounds, powers):
     board = pcbnew.BOARD()
-    board.SetCopperLayerCount(4)
+    board.SetCopperLayerCount(6)
+    for layer, layer_type in (
+        (pcbnew.In1_Cu, pcbnew.LT_POWER),
+        (pcbnew.In2_Cu, pcbnew.LT_POWER),
+        (pcbnew.In3_Cu, pcbnew.LT_SIGNAL),
+        (pcbnew.In4_Cu, pcbnew.LT_POWER),
+    ):
+        board.SetLayerType(layer, layer_type)
     ds = board.GetDesignSettings()
     ds.SetBoardThickness(MM(1.6))
     ds.m_MinClearance = MM(0.15)
@@ -167,8 +319,9 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
     ds.m_HoleClearance = MM(0.18)
     ds.m_TrackMinWidth = MM(0.15)
     ds.m_CopperEdgeClearance = MM(0.3)
-    ds.m_NetSettings.m_DefaultNetClass.SetClearance(MM(0.15))
-    ds.m_NetSettings.m_DefaultNetClass.SetTrackWidth(MM(0.2))
+    default_netclass = ds.m_NetSettings.GetDefaultNetclass()
+    default_netclass.SetClearance(MM(0.15))
+    default_netclass.SetTrackWidth(MM(0.2))
 
     # outline
     pts = [(0, 0), (W, 0), (W, H), (0, H)]
@@ -199,8 +352,8 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
             fp.SetReference(part.ref)
             fp.SetValue(part.value)
             fp.SetPath(pcbnew.KIID_PATH(f"/{s.uuid}/{U('sym', s.name, part.ref)}"))
-            fp.SetProperty("Sheetname", s.name)
-            fp.SetProperty("Sheetfile", s.filename)
+            fp.SetSheetname(s.name)
+            fp.SetSheetfile(s.filename)
             fp.Reference().SetTextSize(pcbnew.VECTOR2I(MM(0.8), MM(0.8)))
             fp.Reference().SetTextThickness(MM(0.12))
             fp.Value().SetVisible(False)
@@ -345,6 +498,7 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
                 groups.setdefault(reg, {}).setdefault((s.name, b.title), []).append(p)
 
     report = []
+    movable = {}
     for reg, blocks in groups.items():
         rect = REG[reg]
         fails = 0
@@ -352,6 +506,7 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
             items = []
             for p in plist:
                 fp = fps[p.ref][0]
+                movable[p.ref] = (reg, key, p)
                 fp.SetOrientationDegrees(0)
                 fp.SetPosition(pcbnew.VECTOR2I(0, 0))
                 l, t_, r_, b_ = bbox_mm(fp)
@@ -360,7 +515,7 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
             cw = max(max(w for _, _, w, _ in items) + GAP, min(rect[2] - rect[0], (area * 1.6) ** 0.5))
             local = Grid(cw + 2, 400)
             pos = []
-            for p, fp, w, h in sorted(items, key=lambda i: -(i[2] * i[3])):
+            for p, fp, w, h in sorted(items, key=lambda item: -(item[2] * item[3])):
                 xy = local.find(w + GAP, h + GAP, (0, 0, cw, 400))
                 local.mark(xy[0], xy[1], xy[0] + w + GAP, xy[1] + h + GAP)
                 pos.append((fp, xy[0], xy[1], w, h))
@@ -377,6 +532,8 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
             for fp, lx, ly, w, h in pos:
                 place(fp, ox + lx + GAP / 2, oy + ly + GAP / 2, 0)
         report.append((reg, rect, fails, 0))
+
+    refine_passive_placement(board, movable, grounds | powers | {"VPACK"})
 
     # --- planes and keep-outs
     def poly_zone(layer, net, rect, prio=0, name=""):
@@ -406,11 +563,12 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
         z.SetIsRuleArea(True)
         z.SetDoNotAllowTracks(True)
         z.SetDoNotAllowVias(True)
-        z.SetDoNotAllowCopperPour(True)
+        z.SetDoNotAllowZoneFills(True)
         z.SetDoNotAllowPads(False)
         z.SetDoNotAllowFootprints(False)
         ls = pcbnew.LSET()
-        for L in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu):
+        for L in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.In3_Cu,
+                  pcbnew.In4_Cu, pcbnew.B_Cu):
             ls.AddLayer(L)
         z.SetLayerSet(ls)
         o = z.Outline()
@@ -421,7 +579,7 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
         z.SetZoneName(name)
         board.Add(z)
 
-    In1, In2 = pcbnew.In1_Cu, pcbnew.In2_Cu
+    In1, In2, In4 = pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.In4_Cu
     pack_poly = ((0.5, 0.5), (W - 0.5, 0.5), (W - 0.5, 64.0), (BARRIER_X - 1.5, 64.0),
                  (BARRIER_X - 1.5, BARRIER_Y - 1.5), (128.5, BARRIER_Y - 1.5), (128.5, H - 0.5), (0.5, H - 0.5))
     poly_zone(In1, "GND", pack_poly, 0, "GND pack plane")
@@ -429,6 +587,11 @@ def build_board(prj, out_path, fp_dirs, grounds, powers):
     for net, (x0, x1, yb) in (("GND_CAN1", (130, 151.5, H)), ("GND_CAN2", (151.5, 174, 178)),
                               ("GND_485", (174, 196.5, 178)), ("GND_USB", (196.5, 220, H))):
         poly_zone(In1, net, (x0 + 1.5, BARRIER_Y + 1.5, x1 - 1.5, yb - 0.5), 2, f"{net} plane")
+    poly_zone(In4, "GND", pack_poly, 0, "GND pack plane (In4)")
+    poly_zone(In4, "GND_VEH", (BARRIER_X + 1.5, 67.5, W - 0.5, H - 0.5), 2, "GND_VEH plane (In4)")
+    for net, (x0, x1, yb) in (("GND_CAN1", (130, 151.5, H)), ("GND_CAN2", (151.5, 174, 178)),
+                              ("GND_485", (174, 196.5, 178)), ("GND_USB", (196.5, 220, H))):
+        poly_zone(In4, net, (x0 + 1.5, BARRIER_Y + 1.5, x1 - 1.5, yb - 0.5), 2, f"{net} plane (In4)")
     poly_zone(In2, "+3V3", (130.5, 68.5, BARRIER_X - 1.5, BARRIER_Y - 1.5), 1, "+3V3 plane (MCU area)")
     # isolation barriers: no copper on any layer
     keepout((128.5, BARRIER_Y - 1.5, BARRIER_X + 1.5, BARRIER_Y + 1.5), "Barrier pack|comm")
