@@ -1,16 +1,21 @@
-# 16S LFP Battery Management System
+# VOLTEX BMS
 
-![Cover illustration for the 16S LFP Battery Management System engineering prototype](docs/figures/bms16s-product-cover.svg)
+*AI-driven battery management for electric mobility.*
+
+![VOLTEX BMS product concept cover illustration](docs/figures/bms16s-product-cover.svg)
+
+**An AI-powered 16S LiFePO4 Battery Management System integrating custom
+10-layer PCB engineering, embedded systems architecture, battery diagnostics,
+and AI-based SOC, SOH and RUL estimation.**
 
 **Repository status:** 3 December 2026 · engineering prototype and research
 software; not validated for battery or vehicle deployment.
 
-This project develops and evaluates software and electronics for a
-16-series-cell (16S) lithium iron phosphate (LFP) battery management system.
-It brings together pack simulation, SOC/SOH/RUL estimation, diagnostics and
-protection logic, STM32G474VET3 firmware source, and a 10-layer KiCad board
-design. The software models and board files are engineering evidence, not a
-finished, certified, or field-deployed BMS.
+VOLTEX BMS brings together pack simulation, SOC/SOH/RUL estimation,
+diagnostics and protection logic, STM32G474VET3 firmware source, and a 10-layer
+KiCad board design. AI estimates are research-only and are not part of primary
+protection. The software models and board files are engineering evidence, not
+a finished, certified, or field-deployed BMS.
 
 The current PCB is a design study; the firmware is not validated on target
 hardware. Do not connect a battery or vehicle to this design.
@@ -80,24 +85,31 @@ has been fabricated, assembled, or electrically validated.
 
 ## AI models and evaluation evidence
 
-The repository includes inference paths for SOC, SOH, and RUL, with separate
-chemistry domains and substantial evidence limits. LFP SOC AI inference is
-**implemented and enabled in the software API**; it remains an optional,
-research-only path, not the default coulomb-counting/OCV SOC baseline and not
-part of primary protection.
+The three primary LFP research models estimate SOC, SOH, and RUL. LFP SOC
+inference is **implemented and enabled in the software API**; it remains an
+optional path, not the default coulomb-counting/OCV baseline and not part of
+primary protection.
 
 The Python adapter exposes the LFP TensorFlow model. The dashboard's current
 LFP SOC endpoint uses the separate Seville RF/GBT model described below; it
 does not serve the TensorFlow model.
 
-| Output | Model and evidence | Result in the recorded evaluation | Important limitation |
-|---|---|---|---|
-| LFP SOC | TensorFlow multi-scale temporal CNN + bidirectional GRU + attention; 11 whole cycles held out from the Seville dataset (13,186 windows) | MAE **5.363 percentage points**, RMSE **7.593 points**, R² **0.9505**; maximum absolute error **26.888 points** | Same dataset, cycle-level rather than cell-level holdout; no independent multi-cell validation. TensorFlow is optional, and the current environment lacks it, so the model's inference test is skipped here. |
-| LFP SOC (tree ensemble) | Random Forest + gradient-boosted trees; holdout by discharge file | Stored report: MAE **0.0071 points**, RMSE **0.332 points**, maximum error **73.139 points** | The target is constructed from coulomb throughput and the features include cumulative removed capacity. The near-zero MAE is not independent SOC validation; the large maximum error also matters. |
-| LFP SOH | Portable forest trained on UConn LFP reference-performance tests; whole-cell development holdout | MAE **2.66 SOH points**, RMSE **3.34 points**, R² **0.647** | Research evidence; development holdout, not independent product validation. |
-| LFP RUL | Portable forest on UConn LFP data; leave-one-protocol-group-out evaluation | MAE **650 cycles**, RMSE **943 cycles**, maximum error about **4,608 cycles** | High error; same dataset used during model development. A separate one-pack stress evaluation uses dataset-endpoint labels and does not establish pack-to-pack performance. |
-| NMC SOC | CNN-LSTM evaluated on held-out NMC069 data at 5 °C | MAE **2.0014 points**, maximum error **12.0519 points** | Narrow NMC-only evaluation; not LFP evidence. |
-| NMC/NMC-LCO SOH/RUL | Portable inference from exported NASA-dataset ensembles | Python outputs match embedded MATLAB reference predictions; this checks export parity, not prediction accuracy | No independent accuracy metric is claimed in this repository; chemistry-gated and research-only. |
+| LFP output | Architecture and training data | Input features | Recorded evaluation | Prediction output |
+|---|---|---|---|---|
+| **SOC** | TensorFlow multi-scale temporal CNN (kernel sizes 3, 5, 7), stacked bidirectional GRU, and 4-head temporal self-attention; Universidad de Sevilla LFP 32700 experimental cycling data | 30 consecutive samples of voltage, current, and temperature; inference derives normalized voltage, current, temperature, dV/dt, and cumulative charge | 11 whole cycles / 13,186 windows held out: MAE **5.363 SOC points**, RMSE **7.593**, R² **0.9505**, maximum error **26.888** | SOC fraction in **[0, 1]** (`AIEstimate.unit = "1"`); optional TensorFlow inference |
+| **SOH** | Portable randomized regression forest; UConn 64-cell LFP/graphite reference-performance tests | Cumulative cycles, mean pulse resistance, and pulse SOC count | Whole-cell development holdout: MAE **2.66 SOH points**, RMSE **3.34**, R² **0.647**; separate held-out protocol-group evaluation: MAE **2.50**, RMSE **3.09** | Estimated SOH in percent, clipped to **[0, 110]%** |
+| **RUL** | Portable randomized regression forest; same UConn LFP/graphite dataset | Cumulative cycles, SOH, and past-only SOH fade rate per 1,000 cycles | 11-group leave-one-protocol-group-out CV: MAE **650 cycles**, RMSE **943**, maximum error about **4,608** | Estimated remaining cycles to 80% SOH, clipped to **[0, 10,000] cycles** |
+
+These are research evaluations, not independent product validation. The SOC
+holdout is by cycle, not cell; the SOH/RUL results come from one dataset used
+during model development. The optional TensorFlow SOC path is exposed by the
+Python adapter; the dashboard instead uses the separate Seville RF/GBT model.
+That model's stored metrics (MAE 0.0071, RMSE 0.332, maximum error 73.139 SOC
+points) have target/feature overlap because cumulative removed capacity helps
+define both target and input; do not interpret its low average error as
+independent accuracy. The repository also contains NMC/NMC-LCO model paths;
+their chemistry domains and evidence are distinct and do not establish LFP
+performance.
 
 All AI estimates are marked `RESEARCH_ONLY` and warning-quality. They must not
 command balancing, contactors, charging, or primary protection. Metrics,

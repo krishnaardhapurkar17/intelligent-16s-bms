@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title description">
-  <title id="title">16S LFP Battery Management System</title>
-  <desc id="description">Concept illustration for a battery management engineering prototype, not a physical product render.</desc>
+  <title id="title">VOLTEX BMS</title>
+  <desc id="description">Concept illustration for the VOLTEX BMS engineering prototype, not a physical product render.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#08131f"/>
@@ -27,9 +27,9 @@
   <path d="M0 430C250 360 390 520 660 425s370-110 540-50v145H0Z" fill="#07101a" opacity=".42"/>
 
   <g font-family="Segoe UI, Arial, sans-serif">
-    <text x="72" y="105" fill="#75d9ca" font-size="17" font-weight="700" letter-spacing="3">BMS16S-A1 · ENGINEERING PROTOTYPE</text>
-    <text x="72" y="182" fill="#f3f8f7" font-size="43" font-weight="700">16S LFP Battery</text>
-    <text x="72" y="237" fill="#f3f8f7" font-size="43" font-weight="700">Management System</text>
+    <text x="72" y="105" fill="#75d9ca" font-size="17" font-weight="700" letter-spacing="3">VOLTEX BMS · ENGINEERING PROTOTYPE</text>
+    <text x="72" y="182" fill="#f3f8f7" font-size="43" font-weight="700">AI-Driven 16S LFP</text>
+    <text x="72" y="237" fill="#f3f8f7" font-size="43" font-weight="700">Battery Management</text>
     <text x="74" y="285" fill="#b5c9cc" font-size="19">Simulation · Estimation · Protection Logic · PCB Design</text>
     <rect x="72" y="332" width="421" height="42" rx="21" fill="#123d42" stroke="#2b8a7f"/>
     <text x="93" y="359" fill="#c6f4e9" font-size="15" font-weight="600">16-SERIES LFP · MODEL + HARDWARE DESIGN STUDY</text>

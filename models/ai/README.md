@@ -1,5 +1,10 @@
 # Supplied battery AI model integration
 
+The product identity used in the repository is **VOLTEX BMS** (*AI-driven
+battery management for electric mobility*). Its three primary LFP estimators
+are described separately below. All emit research-only estimates; none is
+validated for protection or vehicle control.
+
 **Reconciled:** 3 December 2026. LFP SOC AI inference is implemented and
 enabled in `BatteryAIEstimators`; it is still an optional, research-only
 estimate and is not the default SOC baseline or part of primary protection.
@@ -12,21 +17,31 @@ predictions for the embedded reference rows to less than 1e-9 absolute error.
 The source `.mat` files remain untouched. Runtime inference uses only NumPy and
 the JSON exports; MATLAB is needed only to regenerate them.
 
-## Models and input contracts
+## Model inventory and prediction outputs
 
-| Output | Runtime model | Input | Training domain |
-|---|---|---|---|
-| SOC | `soc_cnn_lstm.keras` | 30 samples of voltage, current, and temperature | LG INR 21700 NMC cells |
-| SOC | `lfp_soc_tensorflow.keras` (`SOC-LFP-TF-MS-TCN-BIGRU-ATTN`) | 30 samples × five normalized features: voltage, current, temperature, dV/dt, and cumulative charge | Universidad de Sevilla LFP 32700 cycles |
-| SOC | `lfp_soc_rf_model.json` + `lfp_soc_gbt_model.pkl` | Seven engineered per-timestep features, including cumulative charge removed | Seville LFP discharge traces |
-| SOH | `soh_ensemble.json` | `cycle`, `Re`, `Rct`, `ambient_temperature`, `capacity_fade`, `delta_Capacity` | NASA NMC/LCO 18650 cells |
-| RUL | `rul_ensemble.json` | `cycle`, `SOH`, `Re`, `Rct`, `ambient_temperature`, `capacity_fade`, `delta_Capacity` | NASA NMC/LCO 18650 cells |
+| Primary LFP output | Architecture / runtime artifact | Training dataset | Input features | Evaluation evidence | Prediction output |
+|---|---|---|---|---|---|
+| SOC | TensorFlow multi-scale temporal CNN (kernel sizes 3, 5, 7), stacked bidirectional GRU, and 4-head temporal self-attention; `lfp_soc_tensorflow.keras` | Universidad de Sevilla LFP 32700 experimental cycling (579 charge, discharge, pulse-discharge and rest cycles) | A 30-sample window of voltage, current and temperature; inference derives normalized voltage, current, temperature, dV/dt and cumulative charge | 11 whole cycles / 13,186 test windows: MAE 5.363 SOC points, RMSE 7.593, R² 0.95052, p95 absolute error 16.349, maximum error 26.888 | SOC fraction [0, 1], unit `"1"`; model ID `SOC-LFP-MS-TCN-ATTN` |
+| SOH | Portable randomized CART regression forest; `lfp_soh_ensemble.json` | UConn 64-cell LFP/graphite reference-performance tests | `cumulative_cycles`, `pulse_resistance_ohm_mean`, `pulse_soc_count` | Whole-cell development holdout: MAE 2.662 SOH points, RMSE 3.344, R² 0.647, maximum error 12.834. Separate protocol-group evaluation: MAE 2.50, RMSE 3.09, R² 0.672 | SOH percent, clipped to [0, 110]%; model ID `SOH-LFP-UCONN-RF` |
+| RUL | Portable randomized CART regression forest; `lfp_rul_ensemble.json` | UConn 64-cell LFP/graphite reference-performance tests; target is cycles to 80% SOH | `cumulative_cycles`, `soh_pct`, `soh_fade_pct_per_1000_cycles` (past-only fade rate) | 11-group leave-one-protocol-group-out CV: MAE 650 cycles, RMSE 943, maximum error about 4,608. Separate protocol-group evaluation: MAE 543, RMSE 668 | Remaining cycles to 80% SOH, clipped to [0, 10,000]; unit `"cycles"`; model ID `RUL-LFP-UCONN-RF` |
+
+The forest training implementation grows randomized CART trees and exports
+portable JSON trees. See the linked evaluation files in the sections below
+for split details, feature-selection history, and limitations.
+
+The repository also includes non-primary/reference model paths: NMC SOC
+(`soc_cnn_lstm.keras`, LG INR 21700) and NMC/NMC-LCO SOH/RUL MATLAB exports
+(`soh_ensemble.json`, `rul_ensemble.json`, NASA 18650). Those models have
+separate chemistry gates and do not count as LFP model evidence. The Seville
+RF/GBT LFP SOC model is another separate path; details and its target/feature
+overlap warning are documented below.
 
 Use `software.estimation.ai_battery_estimators.BatteryAIEstimators`. Pass an
 explicit `chemistry` to every prediction. The supplied NMC/NMC-LCO models
 reject LFP; the LFP model paths accept LFP. Estimates are marked
 `RESEARCH_ONLY`; `AIEstimate.to_message()` emits `WARNING` quality. They must
-not replace the default LFP SOC estimator or primary protection path.
+not replace the default LFP SOC estimator or primary protection path. SOC
+outputs are fractions; SOH outputs are percentages; RUL outputs are cycles.
 
 The dashboard's LFP SOC endpoint currently selects the Seville RF/GBT model
 (`SOC-LFP-SEVILLE-ENSEMBLE`). The TensorFlow LFP SOC model is exposed by the
@@ -85,8 +100,8 @@ The source dataset represents one cell and discharge traces, not a pack or
 charge operation. See `results/metrics/lfp_soc_model_metrics.json`.
 
 The default LFP SOC software baseline remains coulomb counting with OCV
-fusion. LFP AI inference being available does not make it the default or
-independently validated.
+fusion. LFP TensorFlow SOC inference is enabled as an optional API path, not
+the default estimator or independently validated model.
 
 ## LFP SOH/RUL RPT models
 
