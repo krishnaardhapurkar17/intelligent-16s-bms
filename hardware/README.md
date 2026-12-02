@@ -20,14 +20,19 @@ python tools/build.py kicad --check-kicad   # also cross-checks connectivity wit
 ## PCB (`kicad/bms16s.kicad_pcb`)
 
 ### Board specification
-* 270 × 200 mm, 6 layers. Layer use:
+* 270 × 200 mm, 10 layers. Layer use:
   * F.Cu: signals and power
-  * In1.Cu: ground planes, one per isolation domain
-  * In2.Cu: +3V3 distribution under the MCU, with remaining area for routing
-  * In3.Cu: additional signal-routing layer
-  * In4.Cu: duplicate ground planes, kept separate by isolation domain
+  * In1.Cu: power
+  * In2.Cu: signal
+  * In3.Cu: signal
+  * In4.Cu: signal
+  * In5.Cu: power
+  * In6.Cu: signal
+  * In7.Cu: signal
+  * In8.Cu: signal
   * B.Cu: signals and power
-* Four M3 non-plated holes in the corners. They are not connected to any net.
+* 1.6 mm FR4, ENIG finish.
+* Four M3 non-plated mounting holes in the corners. They are not connected to any net.
 
 ### Placement
 * All 570 footprints are placed with no courtyard overlaps.
@@ -49,9 +54,14 @@ python tools/build.py kicad --check-kicad   # also cross-checks connectivity wit
   * Power: 0.6 mm track
   * Balancer: 1.0 mm track
   * HV_Sense: 0.25 mm track, 0.2 mm clearance
-* DRC currently reports only unrouted connections.
+* The saved KiCad DRC report (`kicad/DRC.rpt`) reports 0 DRC violations,
+  0 unconnected pads and 0 footprint errors.
+* A clean DRC report does not establish electrical safety, component suitability,
+  manufacturing quality or hardware performance.
 
 ### Routing (Freerouting, on your PC)
+The saved 10-layer board is routed and the saved DRC report is clean.
+To repeat or change the routing with Freerouting:
 1. Open the board in KiCad 10 and press **B** to fill the zones.
 2. Use the Freerouting plugin (Plugin and Content Manager → Freerouting), or run it by hand:
    File → Export → Specctra DSN → run `freerouting.jar` → File → Import → Specctra Session.
@@ -78,6 +88,10 @@ python tools/build.py kicad --check-kicad   # also cross-checks connectivity wit
 | `contactor_io.kicad_sch` | Hardware permit logic, 2× ISO7763F, 4× TPS1H200A-Q1 coil drivers, feedback and key inputs, DC-link and Hall-sensor inputs, dry contacts |
 | `lib/BMS.kicad_sym`, `lib/Custom.pretty` | Project libraries, registered through `sym-lib-table` and `fp-lib-table` |
 | `bms16s_bom.csv`, `bms16s_netlist.xml`, `bms16s_schematic.pdf` | Bill of materials, netlist and printable schematic |
+| `bms16s.kicad_pcb`, `DRC.rpt` | 10-layer PCB layout and its saved DRC report |
+| `bms16s-*.gbr`, `bms16s-job.gbrjob`, `bms16s-PTH.drl`, `bms16s-NPTH.drl` | Gerber, fabrication job and drill manufacturing files |
+| `16S_BMS_gerber.zip` | Packaged Gerber/drill manufacturing archive |
+| `freerouting.dsn` | Specctra DSN routing exchange file |
 
 ## Decisions closed in rev A1
 

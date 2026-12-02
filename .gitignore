@@ -105,7 +105,5 @@ datasets/*
 # Raw simulation outputs
 results/raw/
 
-# Generated simulation figures
-results/figures/
 
 
