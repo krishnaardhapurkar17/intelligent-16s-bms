@@ -1,110 +1,248 @@
-# Simulation-First 16S Intelligent BMS
+# Intelligent 16S Battery Management System
 
-A simulation-first 16-series-cell Intelligent Battery Management System.
+A systems-engineering project for a 16-series-cell (16S) battery management
+system (BMS). It combines lithium-iron-phosphate (LFP) pack simulation,
+protection and diagnostics software, research estimators, and a 10-layer KiCad
+printed circuit board (PCB) design.
 
-## Development Stack
-- Python
-- PyBaMM
-- NumPy / SciPy
-- Pandas
-- Matplotlib
-- Pytest
-- KiCad
+The repository keeps implementation, verification evidence, design
+assumptions, and known limits together. It is an engineering project, not a
+certified product.
 
-## Project Scope
-- 16S battery modelling
-- Cell monitoring
-- SOC/SOH/SOP/SOS estimation
-- Fault detection and localization
-- Active balancing simulation
-- AI-based battery diagnostics
-- CMU/BMU/PMU/BDU architecture
-- Verification and validation
+## System overview
 
-## Project Status
-Simulation models, diagnostics, supervisory controls, PMU/IMU/TMU abstractions,
-and BDU protection logic are present. Transport-independent message contracts,
-simulation command authorization, and lifecycle event logging/replay are also
-implemented. See `docs/requirements-traceability-matrix.md` for verified gaps;
-the RTM is an engineering worklist, not a certification statement.
-The [75-task evidence-based tracker reconciliation](outputs/01a1c0ed-8d57-7813-b837-d1bb78c2df39/project_tracker_reconciliation.xlsx)
-is the detailed cross-project status view. The two supplied project-tracker
-workbooks also now contain current status/evidence fields; their original task
-statuses are retained in a baseline column. The GOV-003 workbook preserves its
-original audit sheets and includes a dated current-scope addendum. The V&V,
-execution, and risk Word plans have dated status addenda; their original
-baseline content remains in place.
+A 16S pack connects 16 cells in series. This project models the pack and
+develops supporting software and hardware design artifacts:
 
-The hardware files are a non-release schematic/design study. Grounded USB
-service is prohibited while the pack is connected; the active-balancer is
-deferred from the build/procurement baseline; external high-voltage switching
-components remain unselected; and physical IMD/HVIL, PCB layout and physical
-validation are outside the current scope. These are scope boundaries, not
-active build tasks. Do not procure parts or connect a battery to the draft
-design. The LF100LA values and 50 A software cases are simulation references,
-not an approved hardware operating envelope.
+- Cell and pack models for voltage, current, temperature, and dynamic response.
+- Software estimates for state of charge (SOC), state of health (SOH), state
+  of power (SOP), state of safety (SOS), and remaining useful life (RUL).
+- Modular diagnostics, fault handling, supervisory control, and battery
+  disconnect unit (BDU) state logic.
+- Simulations for passive balancing, precharge, and selected injected faults.
+- AI estimator integration with explicit chemistry and input-data contracts.
+- A KiCad schematic, 10-copper-layer PCB layout, Gerber files, and drill files.
+- Unit tests, regression checks, and machine-readable experiment evidence.
 
-Reproducible idealized precharge R-C, software fault-injection, and synthetic dynamic-load SOC
-initialization experiments are included. They are software-model evidence,
-not KiCad SPICE, component-model, hardware, or vehicle validation. See
-`docs/portfolio-evidence-register.md`.
+These are model and design outputs. They do not prove that the system will work
+with a physical battery, charger, vehicle, or load.
 
-Current-scope acceptance is based on passing software tests, reproducible
-machine-readable evidence, and explicit limitations. AI results remain
-research-only; independent multi-pack validation and production accuracy
-targets are outside this portfolio scope, not pending work.
+## Engineering approach
 
-## Supplied AI estimators
+The project separates software behavior from hardware claims. Simulation
+results are labeled as evidence for modeled cases, not as hardware test
+results. AI estimates are isolated from primary protection logic. Assumptions,
+known gaps, and verification evidence are recorded in project documentation.
 
-Supplied NMC/NMC-LCO model assets are preserved under `models/ai/`. Portable
-LFP SOH/RUL forests trained on UConn reference performance tests are also
-available through the AI adapter; their whole-cell held-out results and limits
-are documented in `models/ai/README.md`. LFP SOC AI remains disabled because
-the available data do not support independent cell-held-out validation of a
-temperature-aware model; additional AI validation is outside the current
-portfolio scope, not active pending work. All AI estimates are research-only
-warnings and must not replace primary protection logic. See
-`models/ai/README.md` for feature contracts and verification evidence.
+Changes to software behavior should include focused tests. Changes to
+requirements or scope should update the traceability and assumptions records.
+Do not treat passing tests, simulation results, or a clean PCB design check as
+proof of safety or product readiness.
 
-## Run checks
-Create an isolated environment and install the core project dependencies:
+## Verification status
+
+| Evidence | What it checks | What it does not establish |
+|---|---|---|
+| Unit tests | Selected software behavior and edge cases | Hardware response or safety |
+| Regression checks | Expected behavior across defined software scenarios | Vehicle or pack validation |
+| Reproducible experiments | Repeatability of selected model results | Accuracy outside the modeled cases |
+| KiCad DRC report | Design-rule status recorded for the PCB file | Electrical safety, fabrication quality, or operation |
+
+The saved PCB design-rule-check (DRC) report records zero violations and zero
+unconnected pads. It excludes some checks. This result applies to the saved
+design files only.
+
+## Project status and safety boundaries
+
+The repository contains software models, tests, simulation reports, a KiCad
+design, and PCB manufacturing output files. The PCB artifacts show a
+10-copper-layer design. The saved DRC report is not evidence that the board has
+been manufactured, assembled, or tested.
+
+Important project boundaries:
+
+- This project is not safety-certified or production-qualified.
+- The battery cell data and current values used in simulations are reference
+  inputs. They are not approved operating limits.
+- AI estimates are research results. They must not control primary battery
+  protection or replace tested protection logic.
+- The active-balancing hardware is not an approved build or procurement
+  baseline.
+- External high-voltage switching components are not selected.
+- Physical insulation-monitoring and high-voltage interlock systems are not
+  implemented and validated.
+- A grounded USB connection is prohibited while a battery pack is connected.
+- Do not connect a battery or vehicle to this design without a qualified
+  engineering review and a suitable test plan.
+
+## PCB and hardware files
+
+The repository includes a 10-copper-layer PCB design. The KiCad board file is
+`hardware/kicad/bms16s.kicad_pcb`. The repository also includes the schematic,
+Gerber files, drill files, bill of materials, netlist, and a PDF schematic.
+
+The saved DRC report is `hardware/kicad/DRC.rpt`. It reports zero violations
+and zero unconnected pads. The report excludes some checks. A clean report
+does not prove electrical safety, correct component selection, correct
+manufacture, or correct operation.
+
+Open the design in KiCad to inspect it. Check the current files and design
+limits before you order, build, or connect hardware. The hardware files are
+engineering design data, not a release approval.
+
+## Software layout
+
+| Path | Purpose |
+|---|---|
+| `software/` | Battery estimation, diagnostics, protection, interfaces, and lifecycle code |
+| `models/` | Battery, pack, and AI model data |
+| `dashboard/` | Browser-based dashboard and simulation interface |
+| `hardware/kicad/` | KiCad schematic, PCB, Gerber, drill, and manufacturing-support files |
+| `hardware/tools/` | Tools for generating and checking selected hardware files |
+| `tests/unit/` | Focused software tests |
+| `tests/regression/` | Regression checks and report generation |
+| `tools/` | Simulation, data preparation, and model training tools |
+| `results/` | Generated reports, metrics, and experiment outputs |
+| `docs/` | Technical notes, assumptions, decisions, and evidence records |
+| `datasets/` | Local source data; downloaded raw data is not included in Git |
+
+## Set up the software
+
+Use Python 3.13 for the tested core environment. Create a virtual environment
+from the project root.
+
+### Windows PowerShell
 
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r environment/requirements-core.txt
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r environment\requirements-core.txt
+.\.venv\Scripts\Activate.ps1
 ```
 
-For SOC CNN-LSTM inference, also install
-`.\.venv\Scripts\python.exe -m pip install -r environment/requirements-ai.txt`.
-Run the regression suite with
-`.\.venv\Scripts\python.exe tests/regression/run_regression.py`. It writes its
-report under `results/regression/`.
+### macOS or Linux
 
-Regenerate the focused assumption-only experiments with:
-
-```powershell
-.\.venv\Scripts\python.exe tools\run_precharge_assumption_sim.py
-.\.venv\Scripts\python.exe tools\run_soc_drive_cycle_experiment.py
-.\.venv\Scripts\python.exe tools\run_software_fault_injection_report.py
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r environment/requirements-core.txt
+source .venv/bin/activate
 ```
 
-## LFP model data workflow
+The core dependencies include PyBaMM, NumPy, SciPy, Pandas, Matplotlib, and
+Pytest. The project uses PyBaMM for battery simulation.
 
-Keep the downloaded raw files in `datasets/` (they are excluded from Git). Run
-`.\.venv\Scripts\python.exe tools/prepare_lfp_dataset.py --all` to build compact
-tables under `results/raw/lfp/`, then run
-`.\.venv\Scripts\python.exe tools/train_lfp_tree_models.py` to train LFP SOH/RUL
-forests and reproduce the whole-cell validation report. Add
-`--split protocol-group` to evaluate on unseen aging conditions. See
-`models/ai/README.md` for metrics, limits, and the disabled LFP SOC AI path.
+## Run the dashboard
 
-For the complete unit suite, run
-`.\.venv\Scripts\python.exe -m pytest tests/unit -q`. For statement and
-branch coverage, install `environment/requirements-dev.txt`, run
-`coverage run --branch --source=software,models -m pytest tests/unit -q`, then
-`coverage report -m`. The current result is recorded in
-`results/metrics/unit_test_coverage.json`; coverage is not a safety metric.
+Start the local dashboard server from the project root:
 
-## Limitations
-Simulation and engineering design project.
-Not safety certified or production qualified.
+```sh
+python dashboard/server.py
+```
+
+Open [http://localhost:8050/](http://localhost:8050/) in a browser. Stop the
+server with `Ctrl+C`.
+
+## Run the tests
+
+Run the unit tests:
+
+```sh
+python -m pytest tests/unit -q
+```
+
+Run the regression checks:
+
+```sh
+python tests/regression/run_regression.py
+```
+
+The regression script writes its report under `results/regression/`.
+
+On Windows, if `python` does not use the project environment, run the commands
+with `.\.venv\Scripts\python.exe`. On macOS or Linux, use `.venv/bin/python`.
+
+To measure unit-test coverage, install the development dependencies and run:
+
+```sh
+python -m pip install -r environment/requirements-dev.txt
+coverage run --branch --source=software,models -m pytest tests/unit -q
+coverage report -m
+```
+
+Coverage is a code metric. It is not a safety measure.
+
+## Reproduce selected experiments
+
+Run these commands from the project root. They regenerate selected
+assumption-based reports:
+
+```sh
+python tools/run_precharge_assumption_sim.py
+python tools/run_soc_drive_cycle_experiment.py
+python tools/run_software_fault_injection_report.py
+```
+
+These are software experiments. They are not hardware tests or vehicle
+validation.
+
+## Use the AI models
+
+The AI models have specific battery chemistries and input data. Do not use a
+model with a different chemistry or different input format.
+
+Install the optional dependency for the supplied SOC neural-network model:
+
+```sh
+python -m pip install -r environment/requirements-ai.txt
+```
+
+The supplied NMC and NMC/LCO models and the LFP SOH/RUL models are research
+tools. Their results are not suitable for safety decisions. The LFP SOC AI
+path is disabled because the available data do not support the required
+independent validation.
+
+See [models/ai/README.md](models/ai/README.md) for model inputs, data sources,
+validation results, and limits.
+
+## Prepare LFP model data
+
+Raw dataset files are not included in Git. Place the required source files in
+`datasets/`. Then run:
+
+```sh
+python tools/prepare_lfp_dataset.py --all
+python tools/train_lfp_tree_models.py
+```
+
+The first command prepares data. The second trains the LFP SOH and RUL models.
+See [models/ai/README.md](models/ai/README.md) for data requirements and
+validation limits.
+
+## More information
+
+- [Technical documentation](docs/TECHNICAL_DOCUMENTATION.md) describes the
+  system models and software design.
+- [Requirements traceability matrix](docs/requirements-traceability-matrix.md)
+  records requirements, evidence, and known gaps.
+- [Assumptions register](docs/assumptions-register.md) lists assumptions and
+  their limits.
+- [Portfolio evidence register](docs/portfolio-evidence-register.md) lists
+  project evidence and verification boundaries.
+- [Hardware design files](hardware/kicad/) contain the KiCad project and PCB
+  outputs.
+
+## Terms
+
+- **16S:** 16 cells connected in series.
+- **BMS:** Battery management system.
+- **BDU:** Battery disconnect unit. It controls pack connection behavior in
+  the software model.
+- **LFP:** Lithium iron phosphate.
+- **NMC:** Nickel manganese cobalt.
+- **LCO:** Lithium cobalt oxide.
+- **PCB:** Printed circuit board.
+- **SOC:** State of charge. An estimate of the remaining charge.
+- **SOH:** State of health. An estimate of battery condition.
+- **SOP:** State of power. An estimate of available charge or discharge power.
+- **SOS:** State of safety. A software status based on selected safety inputs.
+- **RUL:** Remaining useful life. An estimate of remaining service or cycle
+  life.
