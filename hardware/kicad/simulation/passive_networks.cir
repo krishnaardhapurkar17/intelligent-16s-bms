@@ -1,0 +1,97 @@
+BMS16S-A1 passive analog networks; nominal values from the schematic
+.param VCELL=3.2
+.param PACK=58.4
+
+* 16-series cell stack; cell 8 rises by 100 mV at 1 ms.
+V_CELL1 TAP1 TAP0 {VCELL}
+V_CELL2 TAP2 TAP1 {VCELL}
+V_CELL3 TAP3 TAP2 {VCELL}
+V_CELL4 TAP4 TAP3 {VCELL}
+V_CELL5 TAP5 TAP4 {VCELL}
+V_CELL6 TAP6 TAP5 {VCELL}
+V_CELL7 TAP7 TAP6 {VCELL}
+V_CELL8 TAP8 TAP7 PWL(0 {VCELL} 4m {VCELL} 4.001m {VCELL+0.1} 8m {VCELL+0.1})
+V_CELL9 TAP9 TAP8 {VCELL}
+V_CELL10 TAP10 TAP9 {VCELL}
+V_CELL11 TAP11 TAP10 {VCELL}
+V_CELL12 TAP12 TAP11 {VCELL}
+V_CELL13 TAP13 TAP12 {VCELL}
+V_CELL14 TAP14 TAP13 {VCELL}
+V_CELL15 TAP15 TAP14 {VCELL}
+V_CELL16 TAP16 TAP15 {VCELL}
+
+R_TAP0 TAP0 VC0 20
+R_TAP1 TAP1 VC1 20
+R_TAP2 TAP2 VC2 20
+R_TAP3 TAP3 VC3 20
+R_TAP4 TAP4 VC4 20
+R_TAP5 TAP5 VC5 20
+R_TAP6 TAP6 VC6 20
+R_TAP7 TAP7 VC7 20
+R_TAP8 TAP8 VC8 20
+R_TAP9 TAP9 VC9 20
+R_TAP10 TAP10 VC10 20
+R_TAP11 TAP11 VC11 20
+R_TAP12 TAP12 VC12 20
+R_TAP13 TAP13 VC13 20
+R_TAP14 TAP14 VC14 20
+R_TAP15 TAP15 VC15 20
+R_TAP16 TAP16 VC16 20
+C_VC0 VC0 0 220n
+C_VC1 VC1 VC0 220n
+C_VC2 VC2 VC1 220n
+C_VC3 VC3 VC2 220n
+C_VC4 VC4 VC3 220n
+C_VC5 VC5 VC4 220n
+C_VC6 VC6 VC5 220n
+C_VC7 VC7 VC6 220n
+C_VC8 VC8 VC7 220n
+C_VC9 VC9 VC8 220n
+C_VC10 VC10 VC9 220n
+C_VC11 VC11 VC10 220n
+C_VC12 VC12 VC11 220n
+C_VC13 VC13 VC12 220n
+C_VC14 VC14 VC13 220n
+C_VC15 VC15 VC14 220n
+C_VC16 VC16 VC15 220n
+
+* Shunt differential input: 100 ohm in each leg and 100 nF across the inputs.
+V_SHUNT_P SHUNT_P 0 PWL(0 0 6m 0 6.001m 100m 8m 100m)
+V_SHUNT_N SHUNT_N 0 0
+R_SRP SHUNT_P BQ_SRP 100
+R_SRN SHUNT_N BQ_SRN 100
+C_SHUNT BQ_SRP BQ_SRN 100n
+
+* Independent stack-voltage divider and MCU ADC input RC.
+V_PACK PACK_IN 0 {PACK}
+R_STACK_TOP PACK_IN STACK_DIV 1Meg
+R_STACK_BOTTOM STACK_DIV 0 51k
+R_STACK_ADC STACK_DIV STACK_ADC 1k
+C_STACK_ADC STACK_ADC 0 10n
+
+* Shared pack-powered enable divider and its 10 nF start-up filter.
+R_EN_TOP PACK_IN PWR_EN 1Meg
+R_EN_BOTTOM PWR_EN 0 52.3k
+C_EN PWR_EN 0 10n
+
+.control
+set noaskquit
+set wr_vecnames
+set wr_singlescale
+tran 200n 8m 0 200n uic
+let cell8 = v(VC8)-v(VC7)
+let cell9 = v(VC9)-v(VC8)
+let shunt_diff = v(BQ_SRP)-v(BQ_SRN)
+meas tran CELL8_FINAL find cell8 at=7.9m
+meas tran CELL8_MIN min cell8 from=7m to=8m
+meas tran CELL8_MAX max cell8 from=7m to=8m
+meas tran CELL8_99PCT when cell8=3.299 from=4m to=5m
+meas tran SHUNT_FINAL find shunt_diff at=7.9m
+meas tran SHUNT_99PCT when shunt_diff=99m from=6m to=7m
+meas tran STACK_ADC_FINAL find v(STACK_ADC) at=7.9m
+meas tran STACK_ADC_99PCT when v(STACK_ADC)=2.805533 from=0 to=5m
+meas tran PWR_EN_FINAL find v(PWR_EN) at=7.9m
+meas tran PWR_EN_1V5 when v(PWR_EN)=1.5 rise=1
+wrdata results/passive_networks.csv cell8 cell9 shunt_diff v(STACK_ADC) v(PWR_EN)
+.endc
+.end

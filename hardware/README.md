@@ -92,6 +92,11 @@ To repeat or change the routing with Freerouting:
 | `bms16s-*.gbr`, `bms16s-job.gbrjob`, `bms16s-PTH.drl`, `bms16s-NPTH.drl` | Gerber, fabrication job and drill manufacturing files |
 | `16S_BMS_gerber.zip` | Packaged Gerber/drill manufacturing archive |
 | `freerouting.dsn` | Specctra DSN routing exchange file |
+| `simulation/` | Passive-network ngspice testbench, measurements, and scope limitations |
+
+The current simulation covers passive analog networks only. See
+[`kicad/simulation/README.md`](kicad/simulation/README.md) for reproducible
+results and why the full BMS and switching converters are not yet simulated.
 
 ## Decisions closed in rev A1
 
