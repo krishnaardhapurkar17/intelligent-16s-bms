@@ -271,6 +271,29 @@ python dashboard/server.py
 Open [http://localhost:8050/](http://localhost:8050/) in a browser. Stop the
 server with `Ctrl+C`.
 
+The overview leads with SOC and an illustrative vehicle-range estimate, followed
+by SOH, SOP, SOS, and RUL. The SOC display uses the digital twin's
+coulomb-counted pack state; the Seville AI SOC output is withheld from the
+dashboard because its evaluation has target/feature overlap and large
+outliers. AI SOC remains research-only and is not used to calculate range.
+
+The range scenario defaults to ten identical 16S1P reference modules
+(51.2 kWh nominal total) and 150 Wh/km vehicle consumption. Both assumptions
+are editable. Range is calculated from simulated SOC above a disclosed 10%
+reserve, the digital twin's illustrative SOH reference, nominal energy, and
+the selected consumption; it does not account for route, weather, speed, or
+vehicle load and is not a validated vehicle prediction. The underlying 16S
+module is modeled at 51.2 V, 100 Ah, and 5.12 kWh.
+
+Select Parked, Driving, or Charging and advance a 1-, 5-, 15-, or 30-minute
+deterministic step to demonstrate how the pack condition and range respond.
+The synthetic condition and range assumptions are saved to
+`dashboard/data/battery_checkpoint.json` and restored when the dashboard opens.
+This per-user state file is ignored by Git. The dashboard starts paused and
+does not represent measurements from connected hardware. SOH and RUL AI
+estimates remain research-only; the demo lacks some measured aging inputs and
+uses the models' published imputation values.
+
 ## Run the tests
 
 Run the unit tests:

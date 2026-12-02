@@ -68,6 +68,33 @@ def test_lfp_rpt_models_are_available_as_research_only_predictions():
     assert rul_estimate.evidence_status == "RESEARCH_ONLY"
 
 
+def test_dashboard_soc_inference_handles_one_based_rf_child_indices():
+    from dashboard.server import AI_REGISTRY
+    from software.estimation.lfp_soc_estimator import LFPSocEstimator
+
+    features = {
+        "voltage_v": 3.25,
+        "temperature_c": 28.0,
+        "dv_dt": -0.0003,
+        "v_rolling_mean_10": 3.26,
+        "v_rolling_std_10": 0.002,
+        "t_elapsed_s": 120.0,
+        "cap_removed_ah": 22.0,
+    }
+
+    dashboard_prediction = AI_REGISTRY.infer(
+        "SOC-LFP-SEVILLE-ENSEMBLE",
+        features
+    )["prediction"]
+    reference_prediction = LFPSocEstimator().predict(**features)
+
+    assert dashboard_prediction == pytest.approx(
+        reference_prediction,
+        rel=0,
+        abs=1e-12
+    )
+
+
 def test_soc_model_rejects_unsupported_chemistry():
     estimator = BatteryAIEstimators()
     with pytest.raises(UnsupportedChemistryError):

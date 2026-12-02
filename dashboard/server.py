@@ -27,9 +27,12 @@ No synthetic measurements or fallback predictions.
 import sys
 import json
 import math
+import os
 import pickle
 import logging
 import threading
+import tempfile
+import time
 import http.server
 import socketserver
 
@@ -47,6 +50,9 @@ PORT = 8050
 DASHBOARD_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = DASHBOARD_DIR.parent
 MODEL_DIR = PROJECT_ROOT / "models" / "ai"
+CHECKPOINT_FILE = DASHBOARD_DIR / "data" / "battery_checkpoint.json"
+CHECKPOINT_MAX_BYTES = 1024 * 1024
+CHECKPOINT_LOCK = threading.Lock()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,6 +60,116 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger("BMS")
+
+
+def validate_checkpoint(checkpoint):
+    if not isinstance(checkpoint, dict) or checkpoint.get("version") != 4:
+        raise ValueError("Unsupported battery checkpoint format.")
+
+    required_numbers = (
+        "simulationTime",
+        "packSOC",
+        "packSOH",
+        "totalDischargedAh",
+        "totalChargedAh",
+        "dischargeEnergyWh",
+        "chargeEnergyWh",
+        "equivalentFullCycles",
+    )
+    for key in required_numbers:
+        value = checkpoint.get(key)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            raise ValueError(f"Invalid checkpoint value: {key}")
+
+    if not isinstance(checkpoint.get("cells"), list):
+        raise ValueError("Checkpoint is missing battery cell state.")
+
+    demo_config = checkpoint.get("demoConfig")
+    if demo_config is not None:
+        if not isinstance(demo_config, dict):
+            raise ValueError("Invalid dashboard demonstration configuration.")
+
+        modules = demo_config.get("vehicleModules")
+        consumption = demo_config.get("consumptionWhPerKm")
+        duration = demo_config.get("durationMinutes")
+        if (
+            isinstance(modules, bool)
+            or not isinstance(modules, int)
+            or not 1 <= modules <= 10
+        ):
+            raise ValueError("Vehicle module count must be an integer from 1 to 10.")
+        if (
+            isinstance(consumption, bool)
+            or not isinstance(consumption, (int, float))
+            or not math.isfinite(consumption)
+            or not 80 <= consumption <= 400
+        ):
+            raise ValueError("Vehicle consumption must be from 80 to 400 Wh/km.")
+        if duration not in (1, 5, 15, 30) or isinstance(duration, bool):
+            raise ValueError(
+                "Simulation duration must be 1, 5, 15, or 30 minutes."
+            )
+
+
+def load_checkpoint(checkpoint_file=CHECKPOINT_FILE):
+    with CHECKPOINT_LOCK:
+        if not checkpoint_file.is_file():
+            return None
+        if checkpoint_file.stat().st_size > CHECKPOINT_MAX_BYTES:
+            raise ValueError("Battery checkpoint exceeds the size limit.")
+        with checkpoint_file.open("r", encoding="utf-8") as file:
+            checkpoint = json.load(file)
+
+    validate_checkpoint(checkpoint)
+    return checkpoint
+
+
+def save_checkpoint(checkpoint, checkpoint_file=CHECKPOINT_FILE):
+    validate_checkpoint(checkpoint)
+    payload = json.dumps(
+        checkpoint,
+        indent=2,
+        allow_nan=False,
+    ).encode("utf-8")
+    if len(payload) > CHECKPOINT_MAX_BYTES:
+        raise ValueError("Battery checkpoint exceeds the size limit.")
+
+    checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
+    with CHECKPOINT_LOCK:
+        temporary_file = None
+        try:
+            file_descriptor, temporary_path = tempfile.mkstemp(
+                dir=str(checkpoint_file.parent),
+                prefix=f"{checkpoint_file.name}.",
+                suffix=".tmp",
+            )
+            temporary_file = Path(temporary_path)
+            with os.fdopen(file_descriptor, "wb") as file:
+                file.write(payload)
+                file.flush()
+                os.fsync(file.fileno())
+
+            for attempt in range(4):
+                try:
+                    os.replace(temporary_file, checkpoint_file)
+                    break
+                except PermissionError:
+                    if attempt == 3:
+                        raise
+                    time.sleep(0.025 * (attempt + 1))
+        except Exception:
+            if temporary_file is not None:
+                try:
+                    temporary_file.unlink()
+                except FileNotFoundError:
+                    pass
+            raise
+
+    return len(payload)
 
 
 # ============================================================
@@ -166,6 +282,10 @@ class PortableRandomForest:
         self.trees = self.model["trees"]
         self.weights = self.model["weights"]
         self.bias = self.model.get("bias", 0.0)
+        self.feature_imputation = self.model.get(
+            "feature_imputation",
+            {}
+        )
 
         self._validate_model()
 
@@ -210,6 +330,18 @@ class PortableRandomForest:
                     "Tree node arrays have inconsistent lengths."
                 )
 
+            if any(
+                (left == 0) != (right == 0)
+                or left < 0
+                or right < 0
+                or left > node_count
+                or right > node_count
+                for left, right in tree["children"]
+            ):
+                raise ValueError(
+                    "Tree contains an invalid child index."
+                )
+
     def predict_tree(self, tree, features):
 
         node = 0
@@ -242,10 +374,10 @@ class PortableRandomForest:
 
             threshold = cut_points[node]
 
-            if features[feature_index] <= threshold:
-                node = left
+            if features[feature_index] < threshold:
+                node = left - 1
             else:
-                node = right
+                node = right - 1
 
     def predict(self, inputs):
 
@@ -546,6 +678,10 @@ class AIModelRegistry:
                     "features": (
                         model.features if model else []
                     ),
+                    "feature_imputation": (
+                        getattr(model, "feature_imputation", {})
+                        if model else {}
+                    ),
                     "target": config["target"],
                     "unit": config["unit"],
                     "quality": config["quality"],
@@ -669,6 +805,18 @@ class BMSHandler(http.server.SimpleHTTPRequestHandler):
 
         path = urlparse(self.path).path
 
+        if path == "/api/checkpoint":
+            try:
+                self.send_json({
+                    "checkpoint": load_checkpoint()
+                })
+            except (OSError, ValueError, json.JSONDecodeError):
+                logger.exception("Unable to load battery checkpoint")
+                self.send_json({
+                    "error": "The saved battery checkpoint could not be loaded."
+                }, 500)
+            return
+
         if path == "/api/status":
 
             catalog = AI_REGISTRY.catalog()
@@ -745,6 +893,25 @@ class BMSHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
 
         path = urlparse(self.path).path
+
+        if path == "/api/checkpoint":
+            try:
+                checkpoint = self.read_json()
+                saved_bytes = save_checkpoint(checkpoint)
+                self.send_json({
+                    "saved": True,
+                    "size_bytes": saved_bytes,
+                })
+            except ValueError as error:
+                self.send_json({
+                    "error": str(error)
+                }, 400)
+            except OSError:
+                logger.exception("Unable to save battery checkpoint")
+                self.send_json({
+                    "error": "The battery checkpoint could not be saved."
+                }, 500)
+            return
 
         # Generic inference endpoint.
         if path == "/api/ai/infer":

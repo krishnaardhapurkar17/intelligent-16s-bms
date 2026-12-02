@@ -7,7 +7,7 @@
  * 1. Synthetic 16S LFP digital-twin demonstration
  * 2. External measurement ingestion
  * 3. Trained SOC AI inference
- * 4. SOH/RUL reference telemetry
+ * 4. Trained SOH/RUL AI inference
  * 5. Simulated BMS protection and fault demonstrations
  *
  * All simulation values are labelled as synthetic.
@@ -36,7 +36,7 @@ class BMSUIController {
 
         this.charts = {};
 
-        this.isRunning = true;
+        this.isRunning = false;
 
         this.simSubStepsPerTick = 15;
 
@@ -54,6 +54,20 @@ class BMSUIController {
 
         this.aiModelsLoaded = false;
 
+        this.conditionUpdateInFlight = false;
+
+        this.checkpointLoadError = null;
+
+        this.checkpointSaveTimer = null;
+
+        this.checkpointSaveChain = Promise.resolve();
+
+        this.demoConfig = {
+            vehicleModules: 10,
+            consumptionWhPerKm: 150,
+            durationMinutes: 5
+        };
+
         this.init();
     }
 
@@ -64,6 +78,28 @@ class BMSUIController {
     async init() {
 
         try {
+            const response = await fetch("/api/checkpoint");
+            if (!response.ok) {
+                throw new Error(
+                    `Checkpoint request failed: ${response.status}`
+                );
+            }
+
+            const payload = await response.json();
+            if (payload.checkpoint) {
+                if (!this.engine.restoreCheckpoint(payload.checkpoint)) {
+                    throw new Error("Saved battery checkpoint is invalid.");
+                }
+                this.demoConfig = this._normalizeDemoConfig(
+                    payload.checkpoint.demoConfig
+                );
+            }
+        } catch (error) {
+            this.checkpointLoadError = error;
+            console.error("[BMS] Unable to load file checkpoint:", error);
+        }
+
+        try {
 
             await this.aiEstimators.loadModels();
 
@@ -72,6 +108,20 @@ class BMSUIController {
             this.engine.setAIEstimators(
                 this.aiEstimators
             );
+
+            const aiStatus = this.engine.getAIStatus();
+            if (
+                aiStatus.soc.status !== "AVAILABLE" ||
+                aiStatus.soh.status !== "AVAILABLE" ||
+                aiStatus.rul.status !== "AVAILABLE"
+            ) {
+                const inputs = this.engine.predictionInputs ||
+                    this._getCurrentPredictionInputs();
+                if (!this.engine.predictionInputs) {
+                    delete inputs.rul;
+                }
+                await this.engine.runAIInference(inputs);
+            }
 
             console.info(
                 "[BMS] AI estimators connected to digital twin."
@@ -88,16 +138,39 @@ class BMSUIController {
         this._setupNavigation();
 
         this._setupControls();
+        this._setText("btn-sim-play-pause", "Resume Simulation");
 
         this._setupVehicleModeButtons();
+
+        this._setupDemoControls();
+
+        this._setupCheckpointHandlers();
 
         this._setupDemoBar();
 
         this._setupCharts();
 
         this._renderInitialViews();
+        const modeLabels = {
+            IDLE: "Parked",
+            DISCHARGE: "Driving",
+            CHARGE: "Charging"
+        };
+        this._setText(
+            "d-scenario-status",
+            `${modeLabels[this.engine.operatingMode] || "Current"} scenario restored. Choose a step to advance the simulation.`
+        );
 
         this.startTelemetryRefresh();
+        this._setText(
+            "status-checkpoint",
+            this.checkpointLoadError
+                ? "Checkpoint unavailable"
+                : "Checkpoint restored"
+        );
+        if (!this.checkpointLoadError) {
+            await this._persistCheckpoint();
+        }
 
         console.info(
             "[BMS] 16S LFP digital twin dashboard initialized."
@@ -250,13 +323,18 @@ class BMSUIController {
 
         if (this.refreshInterval) {
             clearInterval(this.refreshInterval);
+            this.refreshInterval = null;
+        }
+
+        if (!this.isRunning) {
+            return;
         }
 
         this.refreshInterval = setInterval(() => {
 
             this.refreshDashboard();
 
-        }, 500);
+        }, 1000);
     }
 
     refreshDashboard() {
@@ -275,6 +353,62 @@ class BMSUIController {
         this.lastTelemetry = telemetry;
 
         this._updateUI(telemetry);
+        this._scheduleCheckpointSave();
+    }
+
+    async updateCondition() {
+        if (this.engine.dataMode !== "SIMULATION") {
+            console.warn(
+                "[BMS] Condition update is available only in simulation mode."
+            );
+            this._setText(
+                "d-scenario-status",
+                "Switch back to simulation mode to update this demonstration."
+            );
+            return false;
+        }
+
+        if (this.conditionUpdateInFlight) return false;
+        this.conditionUpdateInFlight = true;
+        const updateButton = document.getElementById("btn-condition-update");
+        if (updateButton) updateButton.disabled = true;
+
+        try {
+            if (this.isRunning) {
+                this.engine.pause();
+                this.isRunning = false;
+                this.startTelemetryRefresh();
+                this._setText("btn-sim-play-pause", "Resume Simulation");
+            }
+
+            const seconds = this.demoConfig.durationMinutes * 60;
+            this.engine.advanceCondition(seconds);
+            const inputs = this._getCurrentPredictionInputs();
+            if (this.aiModelsLoaded) {
+                await this.engine.runAIInference({
+                    soc: inputs.soc,
+                    soh: inputs.soh,
+                    rul: inputs.rul
+                });
+            }
+            this.refreshDashboard();
+            await this._persistCheckpoint();
+            this._setText(
+                "d-scenario-status",
+                `Advanced ${this.demoConfig.durationMinutes} simulated minute${this.demoConfig.durationMinutes === 1 ? "" : "s"} in ${this.engine.operatingMode.toLowerCase()} mode. Condition saved.`
+            );
+            return true;
+        } catch (error) {
+            console.error("[BMS] Condition update failed:", error);
+            this._setText(
+                "d-scenario-status",
+                `Update failed: ${error.message}`
+            );
+            return false;
+        } finally {
+            this.conditionUpdateInFlight = false;
+            if (updateButton) updateButton.disabled = false;
+        }
     }
 
     // ======================================================
@@ -285,20 +419,462 @@ class BMSUIController {
         const bind = (id, mode) => {
             const btn = document.getElementById(id);
             if (!btn) return;
-            btn.addEventListener("click", () => {
+            btn.addEventListener("click", async () => {
+                if (this.isRunning) {
+                    this.engine.pause();
+                    this.isRunning = false;
+                    this.startTelemetryRefresh();
+                    this._setText("btn-sim-play-pause", "Resume Simulation");
+                }
                 if (typeof this.engine.setOperatingMode === "function") {
-                    this.engine.setOperatingMode(mode);
+                    const result = this.engine.setOperatingMode(mode);
+                    if (!result.accepted) {
+                        this._setText(
+                            "d-scenario-status",
+                            result.reason
+                        );
+                        return;
+                    }
                 }
-                if (this.isRunning && typeof this.engine.step === "function") {
-                    this.engine.step(0.5);
-                }
+                this._setText(
+                    "d-scenario-status",
+                    `${mode === "DISCHARGE" ? "Driving" : mode === "CHARGE" ? "Charging" : "Parked"} selected. Advance the scenario to apply this operating profile.`
+                );
                 this.refreshDashboard();
+                await this._persistCheckpoint();
             });
         };
 
         bind("btn-veh-running", "DISCHARGE");
         bind("btn-veh-parked", "IDLE");
         bind("btn-veh-charging", "CHARGE");
+    }
+
+    _normalizeDemoConfig(config = {}) {
+        const defaults = {
+            vehicleModules: 10,
+            consumptionWhPerKm: 150,
+            durationMinutes: 5
+        };
+        const value = { ...defaults, ...(config || {}) };
+        const allowedDurations = [1, 5, 15, 30];
+
+        if (
+            !Number.isInteger(value.vehicleModules) ||
+            value.vehicleModules < 1 ||
+            value.vehicleModules > 10
+        ) {
+            throw new RangeError(
+                "Vehicle module count must be an integer from 1 to 10."
+            );
+        }
+        if (
+            typeof value.consumptionWhPerKm !== "number" ||
+            !Number.isFinite(value.consumptionWhPerKm) ||
+            value.consumptionWhPerKm < 80 ||
+            value.consumptionWhPerKm > 400
+        ) {
+            throw new RangeError(
+                "Vehicle consumption must be from 80 to 400 Wh/km."
+            );
+        }
+        if (!allowedDurations.includes(value.durationMinutes)) {
+            throw new RangeError(
+                "Simulation duration must be 1, 5, 15, or 30 minutes."
+            );
+        }
+
+        return value;
+    }
+
+    _setupDemoControls() {
+        const controls = [
+            {
+                id: "vehicle-module-count",
+                key: "vehicleModules",
+                read: Number
+            },
+            {
+                id: "vehicle-consumption",
+                key: "consumptionWhPerKm",
+                read: Number
+            },
+            {
+                id: "scenario-duration",
+                key: "durationMinutes",
+                read: Number
+            }
+        ];
+
+        for (const control of controls) {
+            const input = document.getElementById(control.id);
+            if (!input) continue;
+
+            input.addEventListener("change", async () => {
+                try {
+                    this.demoConfig = this._normalizeDemoConfig({
+                        ...this.demoConfig,
+                        [control.key]: control.read(input.value)
+                    });
+                    this.refreshDashboard();
+                    await this._persistCheckpoint();
+                    this._setText(
+                        "d-scenario-status",
+                        "Vehicle assumptions updated and saved."
+                    );
+                } catch (error) {
+                    console.error(
+                        "[BMS] Invalid demonstration configuration:",
+                        error
+                    );
+                    this._setText("d-scenario-status", error.message);
+                } finally {
+                    this._renderDemoConfig();
+                }
+            });
+        }
+
+        this._renderDemoConfig();
+    }
+
+    _renderDemoConfig() {
+        const fields = {
+            "vehicle-module-count": this.demoConfig.vehicleModules,
+            "vehicle-consumption": this.demoConfig.consumptionWhPerKm,
+            "scenario-duration": this.demoConfig.durationMinutes
+        };
+
+        for (const [id, value] of Object.entries(fields)) {
+            const field = document.getElementById(id);
+            if (field) field.value = String(value);
+        }
+    }
+
+    _getCurrentPredictionInputs() {
+        const modelIds = BMSBatteryAIEstimators.MODEL_IDS;
+        const sohModel = this.aiEstimators.models.get(modelIds.SOH);
+        const rulModel = this.aiEstimators.models.get(modelIds.RUL);
+        const soc = this.engine._buildSOCFeatures(this.engine.cells[0]);
+        const soh = {
+            ...(sohModel?.feature_imputation || {}),
+            cumulative_cycles: this.engine.equivalentFullCycles
+        };
+        const currentSoh = Number.isFinite(
+            this.engine.inferenceResults.soh.prediction
+        )
+            ? this.engine.inferenceResults.soh.prediction
+            : this.engine.packSOH;
+        const rul = {
+            ...(rulModel?.feature_imputation || {}),
+            cumulative_cycles: this.engine.equivalentFullCycles,
+            soh_pct: currentSoh
+        };
+
+        return { soc, soh, rul };
+    }
+
+    _predictionFeatureLabel(feature) {
+        const labels = {
+            voltage_v: ["Cell voltage", "V"],
+            temperature_c: ["Cell temperature", "°C"],
+            dv_dt: ["Voltage change rate", "V/s"],
+            v_rolling_mean_10: ["10-s mean voltage", "V"],
+            v_rolling_std_10: ["10-s voltage deviation", "V"],
+            t_elapsed_s: ["Elapsed time", "s"],
+            cap_removed_ah: ["Capacity removed", "Ah"],
+            cumulative_cycles: ["Cumulative cycles", "cycles"],
+            pulse_resistance_ohm_mean: ["Mean pulse resistance", "Ω"],
+            pulse_soc_count: ["Pulse SOC sample count", "count"],
+            soh_pct: ["SOH", "%"],
+            soh_fade_pct_per_1000_cycles: [
+                "SOH fade per 1,000 cycles",
+                "% / 1,000 cycles"
+            ]
+        };
+
+        return labels[feature] || [
+            feature.replace(/_/g, " "),
+            ""
+        ];
+    }
+
+    _setupPredictionInputs() {
+        const container = document.getElementById(
+            "prediction-input-groups"
+        );
+        const form = document.getElementById("prediction-input-form");
+        const currentButton = document.getElementById(
+            "btn-prediction-use-current"
+        );
+        if (!container || !form) return;
+
+        const availableInputs = this.engine.predictionInputs ||
+            this._getCurrentPredictionInputs();
+        const modelGroups = [
+            {
+                key: "soc",
+                modelId: BMSBatteryAIEstimators.MODEL_IDS.SOC,
+                title: "SOC model inputs"
+            },
+            {
+                key: "soh",
+                modelId: BMSBatteryAIEstimators.MODEL_IDS.SOH,
+                title: "SOH model inputs"
+            },
+            {
+                key: "rul",
+                modelId: BMSBatteryAIEstimators.MODEL_IDS.RUL,
+                title: "RUL model inputs"
+            }
+        ];
+
+        container.replaceChildren();
+
+        for (const group of modelGroups) {
+            const model = this.aiEstimators.models.get(group.modelId);
+            if (
+                !model ||
+                model.available !== true ||
+                !Array.isArray(model.features) ||
+                model.features.length === 0
+            ) continue;
+
+            const section = document.createElement("section");
+            section.className = "prediction-input-group";
+            const heading = document.createElement("h4");
+            heading.textContent = group.title;
+            section.appendChild(heading);
+
+            if (group.key !== "soc") {
+                const note = document.createElement("p");
+                note.className = "kpi-sub";
+                note.textContent =
+                    "Pulse-test and fade-history features not measured by this demo use model defaults.";
+                section.appendChild(note);
+            }
+
+            const fields = document.createElement("div");
+            fields.className = "prediction-input-fields";
+            for (const feature of model.features || []) {
+                const [labelText, unitText] =
+                    this._predictionFeatureLabel(feature);
+                const field = document.createElement("div");
+                field.className = "prediction-field";
+
+                const label = document.createElement("label");
+                const inputId = `prediction-${group.key}-${feature}`;
+                label.htmlFor = inputId;
+                label.append(document.createTextNode(labelText));
+                if (unitText) {
+                    const unit = document.createElement("span");
+                    unit.textContent = unitText;
+                    label.appendChild(unit);
+                }
+
+                const input = document.createElement("input");
+                input.id = inputId;
+                input.name = feature;
+                input.type = "number";
+                input.step = "any";
+                input.required = true;
+                input.dataset.model = group.key;
+                input.dataset.feature = feature;
+                const value = availableInputs[group.key]?.[feature];
+                input.value = Number.isFinite(value)
+                    ? String(value)
+                    : "";
+
+                field.append(label, input);
+                fields.appendChild(field);
+            }
+            section.appendChild(fields);
+            container.appendChild(section);
+        }
+
+        if (container.childElementCount !== modelGroups.length) {
+            const predictButton = document.getElementById(
+                "btn-prediction-run"
+            );
+            if (predictButton) predictButton.disabled = true;
+            this._setText(
+                "prediction-form-status",
+                "All three trained models and their feature metadata are required."
+            );
+            return;
+        }
+
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            this._runPredictionFromInputs();
+        });
+
+        if (currentButton) {
+            currentButton.addEventListener("click", () => {
+                this._populatePredictionInputs(
+                    this._getCurrentPredictionInputs()
+                );
+                this._setText(
+                    "prediction-form-status",
+                    "Current synthetic battery features loaded into the form."
+                );
+            });
+        }
+
+        this._setText(
+            "prediction-form-status",
+            "Edit any model feature or load the current condition."
+        );
+    }
+
+    _readPredictionInputs() {
+        const inputs = {
+            soc: {},
+            soh: {},
+            rul: {}
+        };
+        const fields = document.querySelectorAll(
+            "#prediction-input-groups input"
+        );
+
+        for (const field of fields) {
+            field.setCustomValidity("");
+            const value = field.valueAsNumber;
+            if (!Number.isFinite(value)) {
+                field.setCustomValidity("Enter a finite number.");
+                field.reportValidity();
+                return null;
+            }
+            inputs[field.dataset.model][field.dataset.feature] = value;
+        }
+
+        return inputs;
+    }
+
+    _populatePredictionInputs(values) {
+        const fields = document.querySelectorAll(
+            "#prediction-input-groups input"
+        );
+        for (const field of fields) {
+            const value =
+                values[field.dataset.model]?.[field.dataset.feature];
+            field.value = Number.isFinite(value) ? String(value) : "";
+        }
+    }
+
+    async _runPredictionFromInputs() {
+        const button = document.getElementById("btn-prediction-run");
+        if (button) button.disabled = true;
+        this._setText("prediction-form-status", "Running trained models...");
+
+        try {
+            const inputs = this._readPredictionInputs();
+            if (!inputs) {
+                this._setText(
+                    "prediction-form-status",
+                    "Enter a finite number for every required model feature."
+                );
+                return;
+            }
+
+            const result = await this.engine.runAIInference(inputs);
+            this.refreshDashboard();
+            await this._persistCheckpoint();
+            const statuses = [
+                `SOC ${result.soc.status}`,
+                `SOH ${result.soh.status}`,
+                `RUL ${result.rul.status}`
+            ];
+            this._setText(
+                "prediction-form-status",
+                `Prediction complete: ${statuses.join(" | ")}. Inputs and condition saved.`
+            );
+        } catch (error) {
+            console.error("[BMS] Prediction from inputs failed:", error);
+            this._setText(
+                "prediction-form-status",
+                `Prediction failed: ${error.message}`
+            );
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    _scheduleCheckpointSave() {
+        if (this.checkpointLoadError) return;
+        if (this.checkpointSaveTimer) {
+            clearTimeout(this.checkpointSaveTimer);
+        }
+        this.checkpointSaveTimer = setTimeout(() => {
+            this.checkpointSaveTimer = null;
+            this._persistCheckpoint();
+        }, 300);
+    }
+
+    _persistCheckpoint() {
+        if (this.checkpointLoadError) {
+            this._setText("status-checkpoint", "Checkpoint unavailable");
+            return Promise.resolve(false);
+        }
+
+        const checkpoint = this._getDashboardCheckpoint();
+        this.checkpointSaveChain = this.checkpointSaveChain
+            .catch(() => false)
+            .then(async () => {
+                const response = await fetch("/api/checkpoint", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(checkpoint)
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(
+                        result.error ||
+                        `Checkpoint save failed: ${response.status}`
+                    );
+                }
+                this._setText("status-checkpoint", "Checkpoint saved to file");
+                return true;
+            })
+            .catch(error => {
+                console.error("[BMS] Unable to save file checkpoint:", error);
+                this._setText("status-checkpoint", "Checkpoint save failed");
+                return false;
+            });
+        return this.checkpointSaveChain;
+    }
+
+    _setupCheckpointHandlers() {
+        window.addEventListener("pagehide", () => {
+            if (this.checkpointLoadError) return;
+            const blob = new Blob(
+                [JSON.stringify(this._getDashboardCheckpoint())],
+                { type: "application/json" }
+            );
+            if (!navigator.sendBeacon("/api/checkpoint", blob)) {
+                fetch("/api/checkpoint", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: blob,
+                    keepalive: true
+                }).catch(error => {
+                    console.error(
+                        "[BMS] Unable to send close checkpoint:",
+                        error
+                    );
+                });
+            }
+        });
+    }
+
+    _getDashboardCheckpoint() {
+        return {
+            ...this.engine.getCheckpoint(),
+            demoConfig: { ...this.demoConfig }
+        };
     }
 
     // ======================================================
@@ -388,8 +964,8 @@ class BMSUIController {
                 }
             },
             {
-                title: "10. AI SOC Estimation & Pack Analytics",
-                desc: "Comparing Coulomb-counting Reference SOC against trained LFP RF+GBT AI SOC model.",
+                title: "10. SOC Estimate & Pack Analytics",
+                desc: "Review the coulomb-counted digital-twin SOC reference and battery analytics.",
                 action: () => {
                     this.switchTab("tab-analytics");
                 }
@@ -469,6 +1045,8 @@ class BMSUIController {
                 : "Resume Simulation";
         }
 
+        this.startTelemetryRefresh();
+
         this._setText(
             "status-monitoring",
             this.isRunning
@@ -479,13 +1057,14 @@ class BMSUIController {
         this.refreshDashboard();
     }
 
-    resetSimulation() {
+    async resetSimulation() {
 
         if (typeof this.engine.reset === "function") {
             this.engine.reset();
         }
 
-        this.isRunning = true;
+        this.isRunning = false;
+        this.startTelemetryRefresh();
 
         this.peakCurrent = null;
 
@@ -502,16 +1081,22 @@ class BMSUIController {
             }
         });
 
-        this.engine.resume();
+        this.engine.pause();
 
         const button = document.getElementById(
             "btn-sim-play-pause"
         );
 
         if (button) {
-            button.textContent = "Pause Simulation";
+            button.textContent = "Resume Simulation";
         }
 
+        if (this.aiModelsLoaded) {
+            await this.engine.runAIInference();
+            this._populatePredictionInputs(
+                this.engine.predictionInputs
+            );
+        }
         this.refreshDashboard();
     }
 
@@ -716,11 +1301,6 @@ class BMSUIController {
                                 key: "soh",
                                 color: "#00aa00",
                                 label: "SOH Reference"
-                            },
-                            {
-                                key: "aiSoc",
-                                color: "#9933cc",
-                                label: "AI SOC"
                             }
                         ]
                     }
@@ -743,6 +1323,16 @@ class BMSUIController {
 
         // Operating mode controls are now enabled for
         // the digital-twin demonstration only.
+
+        const updateConditionButton = document.getElementById(
+            "btn-condition-update"
+        );
+        if (updateConditionButton) {
+            updateConditionButton.addEventListener(
+                "click",
+                () => this.updateCondition()
+            );
+        }
 
         document.querySelectorAll(
             "[data-bms-mode]"
@@ -798,7 +1388,7 @@ class BMSUIController {
 
         if (playPause) {
 
-            playPause.textContent = "Pause Simulation";
+            playPause.textContent = "Resume Simulation";
 
             playPause.addEventListener(
                 "click",
@@ -1114,63 +1704,24 @@ class BMSUIController {
     }
 
     // ======================================================
-    // SOC AI STATUS
+    // SOC STATUS
     // ======================================================
 
     _updateSOCStatus(telemetry) {
+        const source = telemetry.pack?.soc_source ||
+            "SIMULATED_COULOMB_COUNTING";
+        const label = source === "SIMULATED_COULOMB_COUNTING"
+            ? "Coulomb-counted digital-twin estimate"
+            : "Battery SOC reference";
 
-        const soc = telemetry.ai?.soc || {};
-
-        const status = soc.status || "UNAVAILABLE";
-
-        const predictions =
-            Array.isArray(soc.predictions)
-                ? soc.predictions
-                : [];
-
-        const labels = {
-
-            AVAILABLE: "AI SOC: Research estimate",
-
-            PARTIAL: "AI SOC: Partial results",
-
-            INPUTS_UNAVAILABLE:
-                "AI SOC: Required inputs unavailable",
-
-            AI_DISCONNECTED:
-                "AI SOC: Backend disconnected",
-
-            INFERENCE_FAILED:
-                "AI SOC: Inference failed",
-
-            UNAVAILABLE:
-                "AI SOC: Unavailable"
-        };
-
-        const element = document.getElementById(
-            "kpi-soc"
-        );
-
+        const element = document.getElementById("kpi-soc");
         if (element) {
-
             element.title =
-                `${labels[status] || `AI SOC: ${status}`}. ` +
-                `Valid cell predictions: ${predictions.length}. ` +
-                "Research only; not safety-authorized.";
-
-            element.dataset.status =
-                status.toLowerCase();
+                `${label}. AI SOC is withheld from the dashboard pending validation.`;
+            element.dataset.status = "simulation";
         }
 
-        this._setText(
-            "ai-soc-status",
-            labels[status] || status
-        );
-
-        this._setText(
-            "ai-soc-count",
-            `${predictions.length}/16 cells`
-        );
+        this._setText("soc-monitoring-source", label);
     }
 
     // ======================================================
@@ -1204,13 +1755,7 @@ class BMSUIController {
             )
         );
 
-        // Prefer AI SOC when available.
-        // Otherwise display the clearly labelled reference SOC.
-
-        const displayedSOC =
-            this._isValid(pack.soc_ai_percent)
-                ? pack.soc_ai_percent
-                : pack.soc_percent;
+        const displayedSOC = pack.soc_percent;
 
         this._setText(
             "kpi-soc",
@@ -1224,15 +1769,18 @@ class BMSUIController {
         if (socElement) {
 
             socElement.title =
-                this._isValid(pack.soc_ai_percent)
-                    ? "Trained SOC AI prediction. Research-only."
-                    : `Reference SOC. Source: ${pack.soc_source || source}`;
+                "Coulomb-counted digital-twin estimate; not a live hardware measurement.";
         }
 
         this._setText(
             "kpi-soh",
-            this._format(pack.soh_percent, 1, "%")
+            this._format(telemetry.ai?.soh?.prediction, 1, "%")
         );
+        const sohElement = document.getElementById("kpi-soh");
+        if (sohElement) {
+            sohElement.title =
+                "Trained SOH AI estimate. Research-only; pulse features are imputed.";
+        }
 
         this._setText(
             "kpi-pack-temp",
@@ -1252,8 +1800,17 @@ class BMSUIController {
 
         this._setText(
             "kpi-rul",
-            this._format(pack.rul_cycles, 0, " cycles")
+            this._format(
+                telemetry.ai?.rul?.prediction,
+                0,
+                " cycles"
+            )
         );
+        const rulElement = document.getElementById("kpi-rul");
+        if (rulElement) {
+            rulElement.title =
+                "Trained RUL AI estimate. Research-only; fade rate is imputed.";
+        }
 
         this._setText(
             "kpi-data-source",
@@ -1486,8 +2043,14 @@ class BMSUIController {
 
                 const vText = this._format(cell.voltage_v, 3, "V");
                 const tText = this._format(cell.temperature_c, 1, "°C");
-                element.innerHTML = `<strong>C${cell.index}</strong><br>${vText}<br>${tText}`;
-                element.title = `Cell ${cell.index}: ${vText} | ${tText} | SOC ${this._format(cell.soc_percent, 1, "%")}${cell.balancing ? " (Balancing)" : ""}`;
+                const soc = this._isValid(cell.soc)
+                    ? cell.soc
+                    : cell.soc_percent;
+                const socText = this._format(soc, 1, "%");
+                element.innerHTML =
+                    `<strong>C${cell.index}</strong><br>${vText}<br>${tText}<br>${socText}`;
+                element.title =
+                    `Cell ${cell.index}: ${vText} | ${tText} | SOC ${socText}${cell.balancing ? " (Balancing)" : ""}`;
             }
         );
     }
@@ -1614,12 +2177,9 @@ class BMSUIController {
 
         if (this.charts.analyticsSocSoh) {
 
-            const aiSOC = pack.soc_ai_percent;
-
             if (
                 this._isValid(pack.soc_percent) ||
-                this._isValid(pack.soh_percent) ||
-                this._isValid(aiSOC)
+                this._isValid(pack.soh_percent)
             ) {
 
                 this.charts.analyticsSocSoh.pushData({
@@ -1628,9 +2188,7 @@ class BMSUIController {
 
                     soc: pack.soc_percent,
 
-                    soh: pack.soh_percent,
-
-                    aiSoc: aiSOC
+                    soh: pack.soh_percent
                 });
 
                 if (this.currentTab === "tab-analytics") {
@@ -1734,10 +2292,7 @@ class BMSUIController {
 
         const sop = telemetry.sop || {};
 
-        const displayedSOC =
-            this._isValid(pack.soc_ai_percent)
-                ? pack.soc_ai_percent
-                : pack.soc_percent;
+        const displayedSOC = pack.soc_percent;
 
         this._drawSOCGauge(displayedSOC);
 
@@ -1745,10 +2300,13 @@ class BMSUIController {
             "d-soc",
             this._format(displayedSOC, 1, "%")
         );
+        this._setText(
+            "d-soc-status",
+            "Coulomb-counted digital-twin estimate · not live hardware"
+        );
 
         const bduState = telemetry.bdu?.state || "UNKNOWN";
         const opMode = telemetry.bdu?.operatingMode || telemetry.mode || this.engine?.operatingMode || "AUTO";
-        const currentA = pack.current_a;
         let vehicleState = "PARKED";
         if (bduState === "TRIPPED" || bduState === "FAULT" || bduState === "CONTACTOR_FAULT") {
             vehicleState = "FAULT (ISOLATED)";
@@ -1773,30 +2331,7 @@ class BMSUIController {
         setBtnActive("btn-veh-parked", vehicleState === "PARKED");
         setBtnActive("btn-veh-charging", vehicleState === "CHARGING");
 
-        const hasAiSoc = this._isValid(pack.soc_ai_percent);
-        const socForRange = hasAiSoc ? pack.soc_ai_percent : pack.soc_percent;
-        const sohPct = this._isValid(pack.soh_percent) ? pack.soh_percent : 100;
-        const tmuDerate = this._isValid(telemetry.tmu?.deratingFactor) ? telemetry.tmu.deratingFactor : 1.0;
-
-        if (this._isValid(socForRange)) {
-            const usableKwh = 5.12 * (sohPct / 100);
-            const remainingKwh = usableKwh * (socForRange / 100);
-            const weatherFactor = tmuDerate < 1.0 ? 0.85 : 1.0;
-            const lightEvRangeKm = (remainingKwh / 0.015) * weatherFactor;
-            const fullEvRangeKm = ((remainingKwh * 10) / 0.15) * weatherFactor;
-            const basis = hasAiSoc
-                ? "AI SOC (SOC-LFP-SEVILLE-ENSEMBLE)"
-                : "Reference SOC (AI warming up)";
-
-            this._setText("d-range", `${lightEvRangeKm.toFixed(1)} km`);
-            this._setText(
-                "trip-verdict",
-                `16S Pack Remaining: ${remainingKwh.toFixed(2)} / ${usableKwh.toFixed(2)} kWh | Light EV (15 Wh/km): ${lightEvRangeKm.toFixed(1)} km | Full EV (10x 16S = 51.2 kWh @ 150 Wh/km): ${fullEvRangeKm.toFixed(1)} km | Basis: ${basis}`
-            );
-        } else {
-            this._setText("d-range", "--");
-            this._setText("trip-verdict", "No validated range estimate available.");
-        }
+        this._updateRangeEstimate(pack);
 
         this._setText(
             "d-energy",
@@ -1841,6 +2376,19 @@ class BMSUIController {
             "d-sop",
             this._format(dischargePower, 1, " kW")
         );
+        this._setText(
+            "d-sop-charge",
+            this._format(sop.chargePowerLimit_kw, 1, " kW")
+        );
+
+        const sos = telemetry.sos || {};
+        this._setText("d-sos", sos.state || "UNKNOWN");
+        this._setText(
+            "d-sos-reasons",
+            Array.isArray(sos.reasons) && sos.reasons.length
+                ? sos.reasons.join(", ")
+                : "No active safety faults"
+        );
 
         this._setText(
             "d-temp",
@@ -1849,20 +2397,94 @@ class BMSUIController {
 
         this._setText(
             "d-soh",
-            this._format(pack.soh_percent, 1, "%")
+            this._format(telemetry.ai?.soh?.prediction, 1, "%")
+        );
+        this._setText(
+            "d-soh-status",
+            telemetry.ai?.soh?.status === "AVAILABLE"
+                ? `${telemetry.ai.soh.model_id} | research only | ref: ${this._format(pack.soh_percent, 1, "%")} | pulse features imputed`
+                : telemetry.ai?.soh?.error || "Model unavailable"
         );
 
         this._setText(
             "d-rul",
-            this._format(pack.rul_cycles, 0, " cycles")
+            this._format(
+                telemetry.ai?.rul?.prediction,
+                0,
+                " cycles"
+            )
+        );
+        this._setText(
+            "d-rul-status",
+            telemetry.ai?.rul?.status === "AVAILABLE"
+                ? `${telemetry.ai.rul.model_id} | research estimate · cycles to 80% SOH`
+                : telemetry.ai?.rul?.error || "Model unavailable"
         );
 
         this._setText(
             "d-temp-status",
             this._isValid(pack.maxTemp_c)
-                ? "Available"
+                ? "Modeled cell temperature"
                 : "Unavailable"
         );
+    }
+
+    _updateRangeEstimate(pack) {
+        const socPercent = pack.soc_percent;
+        const sohPercent = this._isValid(pack.soh_percent)
+            ? pack.soh_percent
+            : 100;
+        const modules = this.demoConfig.vehicleModules;
+        const consumption = this.demoConfig.consumptionWhPerKm;
+        const moduleKwh = this.engine.nominalPackEnergyWh / 1000;
+        const nominalKwh = moduleKwh * modules;
+        const usableKwh = nominalKwh * (sohPercent / 100);
+        const reserveSOCPercent = 10;
+
+        if (
+            !this._isValid(socPercent) ||
+            !this._isValid(usableKwh) ||
+            !this._isValid(consumption) ||
+            consumption <= 0
+        ) {
+            this._setText("d-range", "--");
+            this._setText("d-energy-remaining", "--");
+            this._setText("d-vehicle-pack-size", "--");
+            this._setText(
+                "trip-verdict",
+                "Range unavailable: valid simulated SOC and vehicle configuration are required."
+            );
+            return;
+        }
+
+        const boundedSOC = Math.max(0, Math.min(100, socPercent));
+        const availableKwh = usableKwh * (100 - reserveSOCPercent) / 100;
+        const remainingKwh =
+            usableKwh * Math.max(0, boundedSOC - reserveSOCPercent) / 100;
+        const rangeKm = remainingKwh * 1000 / consumption;
+
+        this._setText("d-range", Math.round(rangeKm).toLocaleString());
+        this._setText(
+            "d-energy-remaining",
+            `${remainingKwh.toFixed(1)} / ${availableKwh.toFixed(1)} kWh`
+        );
+        this._setText(
+            "d-vehicle-pack-size",
+            `${nominalKwh.toFixed(1)} kWh nominal`
+        );
+        this._setText(
+            "trip-verdict",
+            `${modules} × 16S module${modules === 1 ? "" : "s"} · ${consumption} Wh/km · 10% reserve · ${sohPercent.toFixed(1)}% simulated SOH`
+        );
+        this._setText(
+            "d-range-basis",
+            "Energy above a 10% reserve divided by consumption. No route, weather, speed, or vehicle-load correction."
+        );
+
+        const progress = document.getElementById("soc-progress-fill");
+        if (progress) progress.style.width = `${boundedSOC}%`;
+        const track = progress?.parentElement;
+        if (track) track.setAttribute("aria-valuenow", boundedSOC.toFixed(1));
     }
 
     // ======================================================
@@ -2027,11 +2649,9 @@ class BMSUIController {
     // ======================================================
 
     _calcTrip() {
-
-        this._setText(
-            "trip-verdict",
-            "Trip prediction unavailable: validated energy consumption data required."
-        );
+        if (this.lastTelemetry?.pack) {
+            this._updateRangeEstimate(this.lastTelemetry.pack);
+        }
     }
 
     // ======================================================
@@ -2069,9 +2689,9 @@ class BMSUIController {
 
             "Pack_Power_W",
 
-            "SOC_Reference_percent",
+            "SOC_percent",
 
-            "SOC_AI_percent",
+            "SOC_Source",
 
             "SOH_percent",
 
@@ -2079,9 +2699,7 @@ class BMSUIController {
 
             "Temperature_C",
 
-            "Cell_Delta_V",
-
-            "SOC_AI_Status"
+            "Cell_Delta_V"
         ];
 
         const values = [
@@ -2100,7 +2718,7 @@ class BMSUIController {
 
             pack.soc_percent,
 
-            pack.soc_ai_percent,
+            pack.soc_source,
 
             pack.soh_percent,
 
@@ -2108,9 +2726,7 @@ class BMSUIController {
 
             pack.maxTemp_c,
 
-            pack.deltaCellV,
-
-            telemetry.ai?.soc?.status || "UNAVAILABLE"
+            pack.deltaCellV
         ];
 
         const escapeCSV = value => {
@@ -2134,7 +2750,7 @@ class BMSUIController {
             values.map(escapeCSV).join(",") + "\n";
 
         csv +=
-            "\nCell_Index,Cell_Voltage_V,Cell_Temperature_C,Reference_SOC_percent,AI_SOC_percent,SOH_percent,Cell_Fault,Balancing\n";
+            "\nCell_Index,Cell_Voltage_V,Cell_Temperature_C,SOC_percent,SOH_percent,Cell_Fault,Balancing\n";
 
         const cells = Array.isArray(telemetry.cells)
             ? telemetry.cells
@@ -2151,8 +2767,6 @@ class BMSUIController {
                 cell.temperature_c,
 
                 cell.soc,
-
-                cell.soc_ai_percent,
 
                 cell.soh,
 

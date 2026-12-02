@@ -11,7 +11,7 @@
         content="16S Intelligent Battery Management System - Digital Twin Dashboard"
     >
 
-    <title>16S Intelligent BMS | Digital Twin</title>
+    <title>VOLTEX BMS | Battery Intelligence</title>
 
     <link rel="stylesheet" href="css/style.css">
 
@@ -35,8 +35,8 @@
     <header class="top-bar">
 
         <div class="brand">
-            16S INTELLIGENT BMS
-            <span>Battery Management & Digital Twin</span>
+            VOLTEX BMS
+            <span>Battery intelligence platform</span>
         </div>
 
         <div class="mode-switcher">
@@ -66,7 +66,11 @@
             </span>
 
             <span id="status-monitoring">
-                Simulation running
+                Condition saved
+            </span>
+
+            <span id="status-checkpoint">
+                Checkpoint loading
             </span>
 
         </div>
@@ -82,183 +86,193 @@
 
         <div class="driver-container">
 
-            <h2>Battery Pack Overview</h2>
+            <header class="overview-heading">
+                <div>
+                    <p class="eyebrow">VOLTEX BMS <span>/</span> LFP 16S</p>
+                    <h2>Battery intelligence for the next decision.</h2>
+                    <p class="overview-lead">
+                        See charge, estimated journey range, battery health, and safety state in one view.
+                    </p>
+                </div>
+                <div class="simulation-badge">
+                    <span class="status-dot status-warning"></span>
+                    DIGITAL TWIN · SIMULATION
+                </div>
+            </header>
 
-            <div class="kpi-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-                <span>16S Lithium Iron Phosphate Battery Digital Twin</span>
-                <span>|</span>
-                <span>Vehicle State: <strong id="d-vehicle-state">--</strong></span>
-                <span style="display:inline-flex; gap:6px; margin-left:auto;">
-                    <button class="btn btn-secondary" id="btn-veh-running">Running</button>
-                    <button class="btn btn-secondary" id="btn-veh-parked">Parked</button>
-                    <button class="btn btn-secondary" id="btn-veh-charging">Charging</button>
-                </span>
-            </div>
+            <section class="driver-hero" aria-label="Battery charge and estimated vehicle range">
+                <div class="hero-range">
+                    <p class="hero-eyebrow">ILLUSTRATIVE VEHICLE RANGE</p>
+                    <div class="hero-range-value">
+                        <span id="d-range">--</span>
+                        <span class="hero-range-unit">km</span>
+                    </div>
+                    <p class="hero-range-caption">
+                        Energy-based estimate from the simulated pack state
+                    </p>
+                    <div class="hero-energy-row">
+                        <div>
+                            <span class="hero-stat-label">Energy above 10% reserve</span>
+                            <strong id="d-energy-remaining">--</strong>
+                        </div>
+                        <div>
+                            <span class="hero-stat-label">Vehicle pack</span>
+                            <strong id="d-vehicle-pack-size">--</strong>
+                        </div>
+                    </div>
+                    <p class="range-assumptions" id="trip-verdict">
+                        Set the vehicle assumptions to calculate an illustrative range.
+                    </p>
+                    <p class="range-basis" id="d-range-basis">
+                        Range is a simulation, not a measured vehicle prediction.
+                    </p>
+                </div>
 
-            <div class="panel">
+                <div class="hero-soc">
+                    <div class="hero-soc-heading">
+                        <div>
+                            <p class="hero-eyebrow">BATTERY CHARGE</p>
+                            <p class="hero-soc-label">State of Charge</p>
+                        </div>
+                        <span class="hero-live-indicator">
+                            <span class="status-dot status-online"></span>
+                            <span id="d-vehicle-state">PARKED</span>
+                        </span>
+                    </div>
+                    <canvas id="canvas-soc-gauge" width="120" height="120" aria-label="Simulated state of charge gauge"></canvas>
+                    <div class="hero-soc-value" id="d-soc">--</div>
+                    <p class="hero-soc-source" id="d-soc-status">
+                        Simulated coulomb-counted pack state
+                    </p>
+                    <div class="soc-progress-track" role="progressbar" aria-label="State of charge" aria-valuemin="0" aria-valuemax="100">
+                        <span id="soc-progress-fill"></span>
+                    </div>
+                    <p class="hero-pack-caption">16-cell LFP module · 100 Ah reference configuration</p>
+                </div>
+            </section>
 
-                <strong>DEMONSTRATION MODE</strong>
-
-                <p>
-                    Telemetry currently uses generated demonstration
-                    data. It does not represent measurements from
-                    a connected physical battery pack.
+            <section class="scenario-panel panel" aria-labelledby="scenario-heading">
+                <div class="scenario-heading">
+                    <div>
+                        <p class="eyebrow">INTERACTIVE DEMO</p>
+                        <h3 id="scenario-heading">Explore an operating scenario</h3>
+                    </div>
+                    <p class="scenario-status" id="d-scenario-status" aria-live="polite">
+                        Choose a mode, then advance the simulation.
+                    </p>
+                </div>
+                <div class="scenario-controls">
+                    <div class="mode-control">
+                        <span class="control-label">Operating mode</span>
+                        <div class="mode-choice-group" role="group" aria-label="Battery operating mode">
+                            <button class="btn btn-secondary" id="btn-veh-parked" type="button">Parked</button>
+                            <button class="btn btn-secondary" id="btn-veh-running" type="button">Driving</button>
+                            <button class="btn btn-secondary" id="btn-veh-charging" type="button">Charging</button>
+                        </div>
+                    </div>
+                    <label class="scenario-field" for="vehicle-module-count">
+                        <span class="control-label">16S modules in vehicle</span>
+                        <input id="vehicle-module-count" type="number" min="1" max="10" step="1" value="10">
+                    </label>
+                    <label class="scenario-field" for="vehicle-consumption">
+                        <span class="control-label">Vehicle consumption</span>
+                        <span class="scenario-input-with-unit">
+                            <input id="vehicle-consumption" type="number" min="80" max="400" step="5" value="150">
+                            <span>Wh/km</span>
+                        </span>
+                    </label>
+                    <label class="scenario-field" for="scenario-duration">
+                        <span class="control-label">Simulation step</span>
+                        <select id="scenario-duration">
+                            <option value="1">1 minute</option>
+                            <option value="5" selected>5 minutes</option>
+                            <option value="15">15 minutes</option>
+                            <option value="30">30 minutes</option>
+                        </select>
+                    </label>
+                    <button class="btn btn-primary scenario-advance" id="btn-condition-update" type="button">
+                        Advance scenario
+                    </button>
+                </div>
+                <p class="scenario-note">
+                    A selected step applies deterministic LFP charging, driving, or parked behavior. Values are synthetic and saved to the local checkpoint; no hardware is connected.
                 </p>
+            </section>
 
-            </div>
-
-
-            <!-- PACK KPI CARDS -->
-
-            <div class="kpi-grid">
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        State of Charge
+            <section class="condition-section" aria-labelledby="condition-heading">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">PACK CONDITION</p>
+                        <h3 id="condition-heading">The signals that matter</h3>
                     </div>
-
-                    <div class="kpi-value" id="d-soc">
-                        --
-                    </div>
-
-                    <canvas
-                        id="canvas-soc-gauge"
-                        width="120"
-                        height="120"
-                    ></canvas>
-
-                    <div class="kpi-sub">
-                        AI estimate where available
-                    </div>
-
+                    <p>Model estimates are advisory and research-stage.</p>
                 </div>
-
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        Discharged Energy
+                <div class="kpi-grid primary-kpi-grid">
+                    <div class="kpi-card condition-card">
+                        <div class="kpi-label">SOH <span>State of Health</span></div>
+                        <div class="kpi-value" id="d-soh">--</div>
+                        <div class="kpi-sub" id="d-soh-status">Model loading</div>
                     </div>
-
-                    <div class="kpi-value" id="d-energy">
-                        --
+                    <div class="kpi-card condition-card">
+                        <div class="kpi-label">SOP <span>State of Power</span></div>
+                        <div class="kpi-value" id="d-sop">--</div>
+                        <div class="kpi-sub">Discharge limit · charge <span id="d-sop-charge">--</span></div>
                     </div>
-
-                    <div class="kpi-sub">
-                        Cumulative energy output
+                    <div class="kpi-card condition-card">
+                        <div class="kpi-label">SOS <span>State of Safety</span></div>
+                        <div class="kpi-value" id="d-sos">--</div>
+                        <div class="kpi-sub" id="d-sos-reasons">Simulated software checks</div>
                     </div>
-
+                    <div class="kpi-card condition-card">
+                        <div class="kpi-label">RUL <span>Remaining Useful Life</span></div>
+                        <div class="kpi-value" id="d-rul">--</div>
+                        <div class="kpi-sub" id="d-rul-status">Model loading</div>
+                    </div>
                 </div>
+            </section>
 
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        Pack Voltage
+            <section class="telemetry-section" aria-labelledby="telemetry-heading">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">DIGITAL TWIN</p>
+                        <h3 id="telemetry-heading">Pack telemetry</h3>
                     </div>
-
-                    <div class="kpi-value" id="d-voltage">
-                        --
-                    </div>
-
-                    <div class="kpi-sub">
-                        Current:
-                        <span id="d-current">--</span>
-                    </div>
-
+                    <p>Modeled measurements for one 16S1P LFP module.</p>
                 </div>
-
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        Pack Power
+                <div class="kpi-grid secondary-kpi-grid">
+                    <div class="kpi-card telemetry-card">
+                        <div class="kpi-label">Pack voltage</div>
+                        <div class="kpi-value" id="d-voltage">--</div>
+                        <div class="kpi-sub">Current <span id="d-current">--</span></div>
                     </div>
-
-                    <div class="kpi-value" id="d-power">
-                        --
+                    <div class="kpi-card telemetry-card">
+                        <div class="kpi-label">Pack power</div>
+                        <div class="kpi-value" id="d-power">--</div>
+                        <div class="kpi-sub">Current operating power</div>
                     </div>
-
-                    <div class="kpi-sub">
-                        SOP limit:
-                        <span id="d-sop">--</span>
+                    <div class="kpi-card telemetry-card">
+                        <div class="kpi-label">Temperature</div>
+                        <div class="kpi-value" id="d-temp">--</div>
+                        <div class="kpi-sub" id="d-temp-status">Modeled cell temperature</div>
                     </div>
-
+                    <div class="kpi-card telemetry-card">
+                        <div class="kpi-label">Energy discharged</div>
+                        <div class="kpi-value" id="d-energy">--</div>
+                        <div class="kpi-sub">Cumulative in this session</div>
+                    </div>
                 </div>
+            </section>
 
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        Battery Temperature
+            <section class="panel cell-status-panel">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">CELL BALANCE</p>
+                        <h3>16-cell status overview</h3>
                     </div>
-
-                    <div class="kpi-value" id="d-temp">
-                        --
-                    </div>
-
-                    <div class="kpi-sub" id="d-temp-status">
-                        Available
-                    </div>
-
+                    <p>Cell-level values are simulated.</p>
                 </div>
-
-
-                <div class="kpi-card">
-
-                    <div class="kpi-label">
-                        Battery Health
-                    </div>
-
-                    <div class="kpi-value" id="d-soh">
-                        --
-                    </div>
-
-                    <div class="kpi-sub" id="d-rul">
-                        --
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- CELL STATUS -->
-
-            <div class="panel">
-
-                <h3>16-Cell Status Overview</h3>
-
-                <div
-                    class="cell-strip"
-                    id="driver-cell-strip"
-                ></div>
-
-                <p class="kpi-sub">
-                    Individual cell status indicators.
-                    Values are synthetic in demonstration mode.
-                </p>
-
-            </div>
-
-
-            <!-- RANGE -->
-
-            <div class="trip-planner panel">
-
-                <h3>Range & Energy Estimation</h3>
-
-                <p>
-                    Range prediction requires validated usable
-                    battery capacity and vehicle energy consumption.
-                </p>
-
-                <p id="trip-verdict">
-                    No validated range estimate available.
-                </p>
-
-            </div>
+                <div class="cell-strip" id="driver-cell-strip"></div>
+            </section>
 
         </div>
 
@@ -444,10 +458,9 @@
                     </div>
 
                     <div class="kpi-card">
-                        <div class="kpi-label">SOC</div>
+                        <div class="kpi-label">SOC reference</div>
                         <div class="kpi-value" id="kpi-soc">--</div>
-                        <div class="kpi-sub" id="ai-soc-status">AI SOC: Unavailable</div>
-                        <div class="kpi-sub" id="ai-soc-count">0/16 cells</div>
+                        <div class="kpi-sub" id="soc-monitoring-source">Coulomb-counted digital-twin estimate</div>
                     </div>
 
                     <div class="kpi-card">
@@ -906,8 +919,8 @@
                     ></canvas>
 
                     <p class="kpi-sub">
-                        Reference SOC/SOH and trained AI SOC
-                        predictions are distinct data series.
+                        SOC is the simulated coulomb-counted reference.
+                        The experimental AI SOC estimate is withheld pending validation.
                     </p>
 
                 </div>

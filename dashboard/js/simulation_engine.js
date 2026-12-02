@@ -51,12 +51,12 @@ class BMSSimulationEngine {
 
         this.dataMode = "SIMULATION";
         this.simulationEnabled = true;
-        this.isPaused = false;
+        this.isPaused = true;
 
         this.simulationTime = 0;
         this.lastWallClock = Date.now();
 
-        this.operatingMode = "AUTO";
+        this.operatingMode = "IDLE";
 
         this.measurements = null;
         this.measurementHistory = [];
@@ -86,6 +86,7 @@ class BMSSimulationEngine {
 
         this.aiLastInferenceTime = 0;
         this.aiInferenceInFlight = false;
+        this.predictionInputs = null;
 
         this.inferenceResults = {
             soc: {
@@ -138,9 +139,12 @@ class BMSSimulationEngine {
                 0.05,
                 Math.min(
                     0.98,
-                    this.packSOC + (Math.random() - 0.5) * 0.018
+                    this.packSOC + ((i % 5) - 2) * 0.0015
                 )
             );
+            const initialCapacityAh =
+                this.nominalCapacityAh *
+                (0.985 + (i % 7) * 0.0025);
 
             this.cells.push({
 
@@ -148,22 +152,19 @@ class BMSSimulationEngine {
 
                 soc: initialSOC,
 
-                soh: this.packSOH -
-                    Math.random() * 0.4,
+                soh: this.packSOH - (i % 4) * 0.05,
 
-                capacityAh:
-                    this.nominalCapacityAh *
-                    (0.985 + Math.random() * 0.03),
+                capacityAh: initialCapacityAh,
 
                 resistanceOhm:
-                    0.0008 + Math.random() * 0.00045,
+                    0.0008 + (i % 10) * 0.000045,
 
                 voltage_v: 0,
 
                 previousVoltage_v: 0,
 
                 temperature_c:
-                    24 + Math.random() * 2,
+                    24 + (i % 5) * 0.25,
 
                 balancing: false,
 
@@ -175,7 +176,7 @@ class BMSSimulationEngine {
 
                 temperatureOffset: 0,
 
-                removedAh: 0,
+                removedAh: (1 - initialSOC) * initialCapacityAh,
 
                 chargedAh: 0,
 
@@ -194,6 +195,193 @@ class BMSSimulationEngine {
             "16S LFP digital twin initialized.",
             "INFO"
         );
+
+        this._restoreState();
+        this._persistState();
+    }
+
+    static get STORAGE_KEY() {
+        return "intelligent-16s-bms.condition.v4";
+    }
+
+    static get LEGACY_STORAGE_KEY() {
+        return "intelligent-16s-bms.condition.v3";
+    }
+
+    _restoreState(stateOverride = null) {
+        if (
+            stateOverride === null &&
+            typeof localStorage === "undefined"
+        ) return false;
+
+        try {
+            let state = stateOverride;
+            if (state === null) {
+                const stored =
+                    localStorage.getItem(BMSSimulationEngine.STORAGE_KEY) ||
+                    localStorage.getItem(BMSSimulationEngine.LEGACY_STORAGE_KEY);
+                if (!stored) return false;
+                state = JSON.parse(stored);
+            }
+            const requiredNumbers = [
+                "simulationTime",
+                "packSOC",
+                "packSOH",
+                "totalDischargedAh",
+                "totalChargedAh",
+                "dischargeEnergyWh",
+                "chargeEnergyWh",
+                "equivalentFullCycles"
+            ];
+
+            if (
+                ![3, 4].includes(state.version) ||
+                !Array.isArray(state.cells) ||
+                state.cells.length !== this.cellCount ||
+                requiredNumbers.some(
+                    key => !Number.isFinite(state[key])
+                ) ||
+                state.cells.some(
+                    (cell, index) =>
+                        cell.index !== index + 1 ||
+                        !Number.isFinite(cell.soc) ||
+                        !Number.isFinite(cell.temperature_c) ||
+                        (
+                            cell.voltage_v !== null &&
+                            !Number.isFinite(cell.voltage_v)
+                        )
+                )
+            ) {
+                throw new Error("Stored battery condition is invalid.");
+            }
+
+            for (const key of requiredNumbers) {
+                this[key] = state[key];
+            }
+
+            this.packCurrent = Number.isFinite(state.packCurrent)
+                ? state.packCurrent
+                : 0;
+            this.packVoltage = Number.isFinite(state.packVoltage)
+                ? state.packVoltage
+                : this._calculatePackVoltage();
+            this.packPower = Number.isFinite(state.packPower)
+                ? state.packPower
+                : 0;
+            this.measurementCount = Number.isFinite(state.measurementCount)
+                ? state.measurementCount
+                : 0;
+            this.operatingMode = state.operatingMode || "IDLE";
+            this.dataMode = state.dataMode || "SIMULATION";
+            this.simulationEnabled = state.simulationEnabled !== false;
+            this.measurements = state.measurements || null;
+            this.measurementHistory = Array.isArray(state.measurementHistory)
+                ? state.measurementHistory.slice(-200)
+                : [];
+            this.cells = state.cells.map((cell, index) => ({
+                ...this.cells[index],
+                ...cell,
+                history: Array.isArray(cell.history)
+                    ? cell.history.slice(-100)
+                    : []
+            }));
+            this.events = Array.isArray(state.events)
+                ? state.events.slice(0, 200)
+                : [];
+            this.faults = new Map(
+                Array.isArray(state.faults) ? state.faults : []
+            );
+            this.bduState = state.bduState || "CLOSED";
+            this.bmsPermit = state.bmsPermit !== false;
+            this.contactors = {
+                ...this.contactors,
+                ...(state.contactors || {})
+            };
+            this.inferenceResults =
+                state.inferenceResults || this.inferenceResults;
+            this.lastInferenceTime = state.lastInferenceTime || {};
+            this.aiLastInferenceTime =
+                Number.isFinite(state.aiLastInferenceTime)
+                    ? state.aiLastInferenceTime
+                    : 0;
+            this.predictionInputs =
+                state.predictionInputs &&
+                typeof state.predictionInputs === "object"
+                    ? state.predictionInputs
+                    : null;
+            this.isPaused = true;
+            this.lastWallClock = Date.now();
+            return true;
+        } catch (error) {
+            console.error(
+                "[BMS Digital Twin] Unable to restore saved condition:",
+                error
+            );
+            return false;
+        }
+    }
+
+    restoreCheckpoint(checkpoint) {
+        if (!checkpoint || checkpoint.version !== 4) {
+            return false;
+        }
+
+        return this._restoreState(checkpoint);
+    }
+
+    _getPersistedState() {
+        return {
+            version: 4,
+            simulationTime: this.simulationTime,
+            packSOC: this.packSOC,
+            packSOH: this.packSOH,
+            packCurrent: this.packCurrent,
+            packVoltage: this.packVoltage,
+            packPower: this.packPower,
+            totalDischargedAh: this.totalDischargedAh,
+            totalChargedAh: this.totalChargedAh,
+            dischargeEnergyWh: this.dischargeEnergyWh,
+            chargeEnergyWh: this.chargeEnergyWh,
+            equivalentFullCycles: this.equivalentFullCycles,
+            measurementCount: this.measurementCount,
+            operatingMode: this.operatingMode,
+            dataMode: this.dataMode,
+            simulationEnabled: this.simulationEnabled,
+            measurements: this.measurements,
+            measurementHistory: this.measurementHistory.slice(-200),
+            cells: this.cells,
+            events: this.events,
+            faults: Array.from(this.faults.entries()),
+            bduState: this.bduState,
+            bmsPermit: this.bmsPermit,
+            contactors: this.contactors,
+            inferenceResults: this.inferenceResults,
+            lastInferenceTime: this.lastInferenceTime,
+            aiLastInferenceTime: this.aiLastInferenceTime,
+            predictionInputs: this.predictionInputs
+        };
+    }
+
+    getCheckpoint() {
+        return structuredClone(this._getPersistedState());
+    }
+
+    _persistState() {
+        if (typeof localStorage === "undefined") return false;
+
+        try {
+            localStorage.setItem(
+                BMSSimulationEngine.STORAGE_KEY,
+                JSON.stringify(this._getPersistedState())
+            );
+            return true;
+        } catch (error) {
+            console.error(
+                "[BMS Digital Twin] Unable to save condition:",
+                error
+            );
+            return false;
+        }
     }
 
     // ======================================================
@@ -389,10 +577,8 @@ class BMSSimulationEngine {
             const polarization =
                 currentA * effectiveResistance;
 
-            const noise = this._random(-0.0015, 0.0015);
-
             let voltage =
-                ocv - polarization + noise;
+                ocv - polarization;
 
             voltage += cell.voltageOffset;
 
@@ -449,23 +635,23 @@ class BMSSimulationEngine {
                     const taper = Math.max(0.05, (1.0 - soc) / 0.10);
                     return -this._round(30.0 * taper, 2);
                 }
-                return -30.0 + this._random(-0.4, 0.4);
+                return -30.0;
             }
 
             case "DISCHARGE": {
 
-                // Smooth EV drive cycle: cruise (30-45 A), accel (60-80 A), brief regen (-12 A).
+                // Deterministic drive cycle for repeatable demonstrations.
                 const phase = t % 30;
                 if (phase < 14) {
-                    return 32.0 + 6.0 * Math.sin(t * 0.4) + this._random(-1.0, 1.0);
+                    return 32.0 + 6.0 * Math.sin(t * 0.4);
                 }
                 if (phase < 22) {
-                    return 62.0 + 10.0 * Math.sin(t * 0.6) + this._random(-1.5, 1.5);
+                    return 62.0 + 10.0 * Math.sin(t * 0.6);
                 }
                 if (phase < 26) {
-                    return -12.0 + this._random(-1.0, 1.0);
+                    return -12.0;
                 }
-                return 18.0 + this._random(-1.0, 1.0);
+                return 18.0;
             }
 
             case "ACCELERATION":
@@ -538,6 +724,7 @@ class BMSSimulationEngine {
             `Digital twin operating mode changed to ${selected}.`,
             "INFO"
         );
+        this._persistState();
 
         return {
             accepted: true,
@@ -550,9 +737,9 @@ class BMSSimulationEngine {
     // SIMULATION ADVANCEMENT
     // ======================================================
 
-    step(dt = 0.1) {
+    step(dt = 0.1, force = false) {
 
-        if (!this.simulationEnabled || this.isPaused) {
+        if (!this.simulationEnabled || (this.isPaused && !force)) {
             return this.getTelemetry();
         }
 
@@ -569,7 +756,39 @@ class BMSSimulationEngine {
         return this.getTelemetry();
     }
 
-    _advance(dt) {
+    advanceCondition(seconds = 60) {
+        if (
+            !Number.isFinite(seconds) ||
+            seconds <= 0 ||
+            seconds > 3600
+        ) {
+            throw new RangeError(
+                "Condition update duration must be between 0 and 3600 seconds."
+            );
+        }
+
+        if (!this.simulationEnabled || this.dataMode !== "SIMULATION") {
+            throw new Error(
+                "Condition updates require simulation mode."
+            );
+        }
+
+        let remaining = seconds;
+        while (remaining > 0) {
+            const delta = Math.min(2, remaining);
+            this._advance(delta, {
+                persistState: false,
+                infer: false
+            });
+            remaining -= delta;
+        }
+
+        this.lastWallClock = Date.now();
+        this._persistState();
+        return this.getTelemetry();
+    }
+
+    _advance(dt, options = {}) {
 
         if (this.dataMode !== "SIMULATION") {
             return;
@@ -649,9 +868,6 @@ class BMSSimulationEngine {
 
             cell.temperature_c += temperatureChange;
 
-            cell.temperature_c +=
-                this._random(-0.003, 0.003);
-
             cell.temperature_c =
                 this._clamp(
                     cell.temperature_c,
@@ -695,8 +911,10 @@ class BMSSimulationEngine {
         }
 
         this.equivalentFullCycles =
-            this.totalDischargedAh /
-            this.nominalCapacityAh;
+            (
+                this.totalDischargedAh +
+                this.totalChargedAh
+            ) / (2 * this.nominalCapacityAh);
 
         // Illustrative degradation reference.
         // This is not an AI prediction or a validated aging model.
@@ -728,6 +946,7 @@ class BMSSimulationEngine {
         // ----------------------------------------------
 
         if (
+            options.infer !== false &&
             this.aiEstimators &&
             this.simulationTime - this.aiLastInferenceTime >= 5 &&
             !this.aiInferenceInFlight
@@ -738,6 +957,9 @@ class BMSSimulationEngine {
         this.measurementCount++;
 
         this._recordHistory();
+        if (options.persistState !== false) {
+            this._persistState();
+        }
     }
 
     _recordCellHistory() {
@@ -768,7 +990,19 @@ class BMSSimulationEngine {
         const history = cell.history;
 
         if (history.length < 10) {
-            return null;
+            if (!this._isFinite(cell.voltage_v)) {
+                return null;
+            }
+
+            return {
+                voltage_v: cell.voltage_v,
+                temperature_c: cell.temperature_c,
+                dv_dt: 0,
+                v_rolling_mean_10: cell.voltage_v,
+                v_rolling_std_10: 0,
+                t_elapsed_s: this.simulationTime,
+                cap_removed_ah: cell.removedAh
+            };
         }
 
         const validHistory = history.filter(
@@ -855,7 +1089,7 @@ class BMSSimulationEngine {
             })).filter(item => item.features !== null)
         };
 
-        this.runAIInference(inputs)
+        this.aiInferencePromise = this.runAIInference(inputs)
             .catch(error => {
 
                 this.lastError = error.message;
@@ -870,6 +1104,8 @@ class BMSSimulationEngine {
 
                 this.aiInferenceInFlight = false;
             });
+
+        return this.aiInferencePromise;
     }
 
     async runAIInference(inputs = {}) {
@@ -884,6 +1120,22 @@ class BMSSimulationEngine {
             };
 
             return this.getAIStatus();
+        }
+
+        if (!Array.isArray(inputs.soc_by_cell)) {
+            const manualSOC = inputs.soc;
+            inputs = {
+                ...inputs,
+                soc_by_cell: manualSOC
+                    ? [{
+                        cell_index: 1,
+                        features: manualSOC
+                    }]
+                    : this.cells.map(cell => ({
+                        cell_index: cell.index,
+                        features: this._buildSOCFeatures(cell)
+                    }))
+            };
         }
 
         // ----------------------------------------------
@@ -923,6 +1175,7 @@ class BMSSimulationEngine {
                                 unit: result.unit || null,
 
                                 model_id: result.model_id || null,
+                                input_features: { ...item.features },
 
                                 timestamp: result.timestamp || null,
 
@@ -979,9 +1232,85 @@ class BMSSimulationEngine {
             }
         }
 
-        // SOH and RUL are not given fabricated model
-        // features. Their trained models require their
-        // exact metadata-defined feature sets.
+        const sohModelId =
+            BMSBatteryAIEstimators.MODEL_IDS.SOH;
+        const rulModelId =
+            BMSBatteryAIEstimators.MODEL_IDS.RUL;
+
+        try {
+            const model = this.aiEstimators.getModel(sohModelId);
+            const defaults = model.feature_imputation || {};
+            const sohInputs = {
+                ...defaults,
+                cumulative_cycles: this.equivalentFullCycles,
+                ...(inputs.soh || {})
+            };
+            const result = await this.aiEstimators.predictLfpSOH(sohInputs);
+            this._validateAIResult(result);
+            this.inferenceResults.soh = {
+                status: "AVAILABLE",
+                prediction: result.prediction,
+                unit: result.unit || "%",
+                model_id: result.model_id || sohModelId,
+                input_features: result.input_features || sohInputs,
+                timestamp: result.timestamp || null,
+                source: "TRAINED_MODEL_INFERENCE",
+                quality: "RESEARCH_ONLY",
+                safety_authorized: false,
+                error: null
+            };
+            this.lastInferenceTime.soh = new Date().toISOString();
+        } catch (error) {
+            this.inferenceResults.soh = {
+                status: "INFERENCE_FAILED",
+                prediction: null,
+                error: error.message
+            };
+        }
+
+        try {
+            if (this.inferenceResults.soh.status !== "AVAILABLE") {
+                throw new Error("SOH model estimate is unavailable.");
+            }
+
+            const model = this.aiEstimators.getModel(rulModelId);
+            const defaults = model.feature_imputation || {};
+            const rulInputs = {
+                ...defaults,
+                cumulative_cycles: this.equivalentFullCycles,
+                soh_pct: this.inferenceResults.soh.prediction,
+                ...(inputs.rul || {})
+            };
+            const result = await this.aiEstimators.predictLfpRUL(rulInputs);
+            this._validateAIResult(result);
+            this.inferenceResults.rul = {
+                status: "AVAILABLE",
+                prediction: result.prediction,
+                unit: result.unit || "cycles",
+                model_id: result.model_id || rulModelId,
+                input_features: result.input_features || rulInputs,
+                timestamp: result.timestamp || null,
+                source: "TRAINED_MODEL_INFERENCE",
+                quality: "RESEARCH_ONLY",
+                safety_authorized: false,
+                error: null
+            };
+            this.lastInferenceTime.rul = new Date().toISOString();
+        } catch (error) {
+            this.inferenceResults.rul = {
+                status: "INFERENCE_FAILED",
+                prediction: null,
+                error: error.message
+            };
+        }
+
+        this.predictionInputs = {
+            soc: inputs.soc || inputs.soc_by_cell[0]?.features || null,
+            soh: this.inferenceResults.soh.input_features || null,
+            rul: this.inferenceResults.rul.input_features || null
+        };
+
+        this._persistState();
 
         return this.getAIStatus();
     }
@@ -1155,6 +1484,7 @@ class BMSSimulationEngine {
                 cellIndex: fault.cellIndex
             }
         );
+        this._persistState();
 
         return {
             accepted: true,
@@ -1278,6 +1608,7 @@ class BMSSimulationEngine {
             "Demonstration recovery sequence completed.",
             "INFO"
         );
+        this._persistState();
 
         return {
             accepted: true,
@@ -1831,6 +2162,7 @@ class BMSSimulationEngine {
             await this.runAIInference(sample.ai_inputs);
         }
 
+        this._persistState();
         return this.getTelemetry();
     }
 
@@ -2429,14 +2761,16 @@ class BMSSimulationEngine {
         this.packSOC = 0.78;
 
         this.packSOH = 97.8;
+        this.packCurrent = 0;
+        this.packPower = 0;
 
-        this.operatingMode = "AUTO";
+        this.operatingMode = "IDLE";
 
         this.dataMode = "SIMULATION";
 
         this.simulationEnabled = true;
 
-        this.isPaused = false;
+        this.isPaused = true;
 
         this.bduState = "CLOSED";
 
@@ -2455,14 +2789,21 @@ class BMSSimulationEngine {
 
         this.cells.forEach(cell => {
 
+            const index = cell.index - 1;
             cell.soc = this._clamp(
-                0.78 + this._random(-0.009, 0.009),
+                0.78 + ((index % 5) - 2) * 0.0015,
                 0.05,
                 0.98
             );
 
-            cell.temperature_c =
-                this._random(24, 26);
+            cell.soh = this.packSOH - (index % 4) * 0.05;
+            cell.capacityAh =
+                this.nominalCapacityAh * (0.985 + (index % 7) * 0.0025);
+            cell.resistanceOhm = 0.0008 + (index % 10) * 0.000045;
+            cell.temperature_c = 24 + (index % 5) * 0.25;
+            cell.voltage_v = 0;
+            cell.previousVoltage_v = 0;
+            cell.resistance_mohm = null;
 
             cell.voltageOffset = 0;
 
@@ -2474,7 +2815,7 @@ class BMSSimulationEngine {
 
             cell.balancing = false;
 
-            cell.removedAh = 0;
+            cell.removedAh = (1 - cell.soc) * cell.capacityAh;
 
             cell.chargedAh = 0;
 
@@ -2509,11 +2850,15 @@ class BMSSimulationEngine {
 
         this.aiInferenceInFlight = false;
 
+        this.predictionInputs = null;
+
         this.lastError = null;
 
         this.sessionStartedAt = new Date().toISOString();
 
         this.lastWallClock = Date.now();
+        this.packCurrent = 0;
+        this.packPower = 0;
 
         this._refreshCellVoltages(0);
 
@@ -2524,6 +2869,7 @@ class BMSSimulationEngine {
             "Digital twin demonstration session reset.",
             "INFO"
         );
+        this._persistState();
 
         return true;
     }

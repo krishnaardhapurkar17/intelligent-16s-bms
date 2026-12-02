@@ -105,5 +105,9 @@ datasets/*
 # Raw simulation outputs
 results/raw/
 
+# Per-user dashboard state (saved by dashboard/server.py)
+dashboard/data/battery_checkpoint.json
+dashboard/data/battery_checkpoint.json.tmp
+
 
 
