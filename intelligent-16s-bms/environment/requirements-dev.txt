@@ -1,2 +1,0 @@
--r requirements-core.txt
-coverage>=7.17,<8
