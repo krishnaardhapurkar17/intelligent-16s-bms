@@ -1,5 +1,9 @@
 # Source Document Review
 
+**Reconciled:** 2 December 2026. Initial STM32G474VET3 firmware and 10-layer
+KiCad BMS16S-A1 artifacts are now present. They are implementation/design
+evidence only and do not change the review's physical-validation exclusions.
+
 Reviewed 10 November 2026; follow-up status updated 21 November 2026. This
 review covers the six Word baselines and three workbooks in
 `Intelligent_BMS_Word_Documents`. Original content and historical audit sheets

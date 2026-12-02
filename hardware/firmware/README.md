@@ -2,6 +2,12 @@
 
 This firmware targets the STM32G474VET3 on the BMS16S-A1 board.
 
+**State as of 2 December 2026:** initial firmware implementation is present
+and the state-machine host test passes after a warning-clean C++17 build.
+A PlatformIO command-line build was not available in the verification shell;
+existing `.pio/build/bms16s` outputs must not be interpreted as a fresh
+target-device validation. No board has been programmed or tested.
+
 ## Build
 
 ```powershell

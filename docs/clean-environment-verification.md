@@ -1,6 +1,6 @@
 # Clean-environment reproduction record
 
-Date: 10 November 2026
+Date: 10 November 2026; reconciled 2 December 2026
 
 ## Environment
 
@@ -25,3 +25,8 @@ Date: 10 November 2026
 This verifies reproduction of the declared core simulation stack in an
 isolated environment. It does not verify the optional TensorFlow SOC runtime,
 MATLAB export regeneration, KiCad tools, or physical hardware.
+
+Current verification status: a 2 December 2026 run of
+`python -m pytest tests/unit -q` reports 114 passed. The archived regression
+report predates this reconciliation and remains at 57 PASS / 1 FAIL out of
+58 stages, as recorded in `results/regression/regression_report.json`.

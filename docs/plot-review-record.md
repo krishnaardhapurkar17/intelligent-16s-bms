@@ -1,6 +1,6 @@
 # Representative simulation plot review
 
-Date: 10 November 2026
+Date: 10 November 2026; reconciled 2 December 2026
 
 Reviewed generated plots from the clean-environment regression run:
 

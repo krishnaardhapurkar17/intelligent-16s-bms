@@ -2,6 +2,10 @@
 
 Status: Accepted
 
+Reconciled: 2 December 2026. The archived regression result remains 57 PASS /
+1 FAIL out of 58 stages; reproducibility status and the failing report check
+must remain separate from the firmware and hardware implementation states.
+
 ## Decision
 
 All stochastic simulation modules must use explicit,

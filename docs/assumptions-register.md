@@ -1,5 +1,11 @@
 # Engineering assumptions and abstraction register
 
+**Reconciliation:** 2 December 2026. Added STM32G474VET3 firmware source and
+10-layer KiCad PCB artifacts do not change the reference-cell, model,
+fabrication, or battery-connection assumptions in this register. Their status
+remains implemented software or unvalidated hardware design; no physical limit
+or safety result is established.
+
 This register records the source basis and limits for the project's principal
 models and automotive feature abstractions. Unless an entry explicitly names a
 measured dataset, its numeric values are design or simulation assumptions and

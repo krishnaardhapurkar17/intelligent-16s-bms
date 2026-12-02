@@ -7,6 +7,14 @@
 **Auditor Classification:** Senior BMS Systems Engineer, Automotive Electronics Architect & Embedded Firmware Specialist  
 **Status:** Baseline Audited & Verified for Digital Twin Development  
 
+**2 December 2026 reconciliation:** this report retains its historical
+architecture audit. Current repository state adds a routed 10-layer
+BMS16S-A1 KiCad design and initial STM32G474VET3 PlatformIO firmware. Replace
+any historical ESP32-S3 or deferred-PCB statements below with the
+STM32G474VET3 firmware entries and the 10-layer/DRC status documented in the
+current [hardware README](../hardware/README.md). No physical board,
+firmware target, battery, or isolation hardware has been validated.
+
 ---
 
 ### Executive Summary
@@ -33,7 +41,7 @@ To eliminate ambiguity for the major engineering project examination, all subsys
 | **Cell Monitoring Unit (CMU) AFE** | **Designed / Simulated** | Texas Instruments BQ76952 | 16-channel simultaneous voltage ADC, internal passive balancing FETs, hardware fault comparator, $I^2C$/SPI host interface. Filtered VC0–VC16 input ladder with symmetric RC filters. | Captured in KiCad sheet `afe_16s.kicad_sch`. High-side FETs omitted in favor of external contactors; PACK pin pulled up to stack positive via 10 kΩ, LD grounded. |
 | **Current Sensing** | **Designed / Simulated** | Kelvin Shunt Interface + Digital PMU | Differential SRP/SRN inputs to BQ76952 with 100 Ω matched series resistors and 100 nF differential filter capacitor. | High-power shunt resistor itself is external and unselected. Software PMU (`software/pmu/lfp_16s_pmu.py`) models continuous 100 A limit, 200 A sensor range, and Coulomb counting. |
 | **Temperature Sensing (TMU)** | **Designed / Simulated** | 3× Stack NTCs + 1× Board NTC | 10 kΩ NTC thermistors on BQ76952 TS1, TS2, TS3 pins. Separate MCU board temperature thermistor channel. | Thermal management module (`software/diagnostics/lfp_16s_thermal_management.py`) provides 4-zone thermal gating. Hardware thermistor beta curves and physical harnesses are unselected. |
-| **Main Processing Unit (BMU)** | **Designed / Implemented** | Espressif ESP32-S3-WROOM-1 | Dual-core Xtensa 32-bit LX7 MCU, hardware TWAI controller, integrated USB/JTAG, 3.3 V CMOS I/O, watchdog supervisory logic. | Captured in `controller_16s.kicad_sch`. Software supervisory controller implemented in `software/diagnostics/lfp_16s_supervisory_controller.py`. Grounded USB prohibited during pack connection. |
+| **Main Processing Unit (BMU)** | **Designed / Firmware source added** | STM32G474VET3 | PlatformIO firmware, state-machine source, pin map and board target are present. | The implementation has passed a host C++ state-machine test; physical MCU bring-up, sensors, actuators and communications are not validated. |
 | **Isolated CAN Communication** | **Designed / Implemented** | TI ISO1042DWRQ1 + ESP32 TWAI | 500 kbit/s isolated Classic CAN transceiver with reinforced isolation (5000 $V_{RMS}$). | Captured in `controller_16s.kicad_sch`. Software transport-independent message contract schema v1.0 (`software/interfaces/message_schema.py`) implemented and unit tested. |
 | **Battery Disconnect Unit (BDU)** | **Designed / Implemented** | 3-Channel 12 V High-Side Driver (TI TPS1H200A-Q1 candidate) | Controls Main Positive (`MAIN+`), Main Negative (`MAIN-`), and Precharge (`PRECHARGE`) contactor coils. Auxiliary feedback contacts monitored by MCU. | External contactors, precharge resistor (100 Ω model), and fuse remain external. Software BDU state machine (`software/protection/lfp_16s_protection_bdu.py`) fully implemented and verified. |
 | **Hardware Safety Inhibit (Watchdog)** | **Designed** | Hardware AND Gate + BQ76952 Permit | Hardware-level interlock: Coil enable requires both MCU GPIO command AND active `BMS_PERMIT` from BQ76952 alert. Loss of power or monitor trip forces coils OFF. | Captures functional safety principle: software cannot defeat a hardware fault latch. |
@@ -48,7 +56,7 @@ To eliminate ambiguity for the major engineering project examination, all subsys
 | **RUL Estimation (Remaining Useful Life)** | **Implemented / Simulated** | Random Forest Ensemble (UConn LFP dataset) | Portable tree ensemble (`lfp_rul_ensemble.json`) predicting remaining equivalent full cycles to 80% SOH. | Features: cumulative cycles, SOH %, SOH fade rate per 1,000 cycles. Implemented in `software/estimation/ai_battery_estimators.py`. |
 | **Insulation Monitoring (IMD)** | **Simulated** | Software IMD Abstraction | Evaluates high-voltage bus-to-chassis insulation resistance ($R_{iso} > 500\ \Omega/V$). | Implemented in `software/diagnostics/lfp_16s_insulation_monitor.py`. Physical IMD circuit unpopulated. |
 | **Battery Lifecycle Passport** | **Implemented** | Append-only SHA-256 Chained Event Log | Records operational state transitions, fault logs, cycle counts, and capacity degradation records into tamper-evident JSON Lines. | Implemented in `software/lifecycle/battery_passport.py`. |
-| **PCB Layout & Physical Fabrication** | **Not Implemented (Deferred)** | 4/6-Layer FR4 Board | KiCad schematic completed with clean ERC; PCB footprint assignment and layout deferred by design boundary. | No physical PCB fabricated; physical high-voltage connection prohibited. |
+| **PCB Layout & Physical Fabrication** | **Designed / Layout present / Fabrication deferred** | 10-layer FR4 KiCad board | Routed 270 × 200 mm board, Gerbers, drill files and saved DRC report are present. | No physical PCB fabricated or tested; DRC is not electrical-safety or manufacturing qualification. |
 
 ---
 
@@ -68,7 +76,7 @@ To eliminate ambiguity for the major engineering project examination, all subsys
   - `J30`: Keyed high-current balance harness for active balancing (isolated from AFE sense lines to prevent IR drop corruption).
 
 #### 2.2 Microcontroller & Supervisory Control (BMU)
-- **Primary IC:** Espressif ESP32-S3-WROOM-1 (Xtensa dual-core 32-bit LX7, 240 MHz, 512 KB SRAM, 8 MB Flash).
+- **Primary IC:** STM32G474VET3 firmware target in `hardware/firmware/`; board-facing sensor and communication drivers remain integration points.
 - **Communication to AFE:** Isolated $I^2C$/SPI communication lines with bidirectional level translation.
 - **CAN Interface:** On-chip TWAI (Two-Wire Automotive Interface) controller routed through a Texas Instruments ISO1042DWRQ1 isolated CAN transceiver. Operates at 500 kbit/s with 120 Ω bus termination jumper.
 - **Safety Interlock & Watchdog:**

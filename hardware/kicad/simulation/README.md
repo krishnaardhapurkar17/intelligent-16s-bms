@@ -1,5 +1,7 @@
 # KiCad/ngspice simulation
 
+**Documentation update:** 2 December 2026.
+
 `passive_networks.cir` is a standalone SPICE testbench built from the nominal
 resistor and capacitor values in the generated BMS16S-A1 schematic. It is
 executed by KiCad 10's bundled ngspice library. It does not simulate the

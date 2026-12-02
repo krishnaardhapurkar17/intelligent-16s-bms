@@ -2,6 +2,12 @@
 
 This replaces the old `hardware/` tree. The old README and other `.md` files are out of date, so nothing here was taken from them.
 
+**Current state — 2 December 2026:** the BMS16S-A1 schematic and 10-layer PCB
+artifacts are present, plus an initial STM32G474VET3 PlatformIO firmware
+project. The firmware state-machine host test passes. No firmware board
+flashing, hardware bring-up, isolation testing, or pack connection has been
+performed.
+
 ## Regenerating the schematics
 
 ```

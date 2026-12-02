@@ -1,6 +1,13 @@
 # Technical Documentation: Industry-Grade 16S Battery Management System (BMS)
 ## Interactive Digital Twin & Virtual Demonstration Platform
 
+**2 December 2026 reconciliation:** the detailed sections below include
+historical ESP32-S3, FreeRTOS, CAN-frame, and physical-release concepts that
+are not the current implemented baseline. The repository now contains initial
+STM32G474VET3 firmware, a 10-layer routed KiCad BMS16S-A1 PCB design,
+generated manufacturing files, and Python software models. Current firmware
+status is host-tested only; no target hardware or battery has been validated.
+
 ---
 
 ### Executive Overview
@@ -9,7 +16,7 @@ This document details the engineering specifications, architectural boundaries, 
 
 Designed for high-reliability automotive and energy storage system (ESS) applications, this platform provides a real-time, deterministic 10 Hz physical and algorithmic simulation of a 16-series cell pack, integrating:
 - Hardware-accurate analog front-end (AFE) sensing modeling based on the **Texas Instruments BQ76952**.
-- Supervisory control logic modeled after an **ESP32-S3 / FreeRTOS** embedded architecture.
+- Historical supervisory-control text in this document refers to an ESP32-S3 / FreeRTOS concept. The only firmware implementation now in the repository targets the **STM32G474VET3** under PlatformIO.
 - Deterministic 5-state **Battery Disconnect Unit (BDU)** contactor sequencing with $R\text{-}C$ precharge physics.
 - Dual-tier protection management with autonomous hardware trips and software supervisory warnings.
 - Multi-algorithm state estimation (**SOC, SOH, SOP, SOS, SOE, RUL**) leveraging empirical lookup, Thevenin equivalent circuit modeling, and pre-trained tree-based machine learning models.
@@ -25,7 +32,7 @@ The BMS architecture is organized into five distinct physical and logical domain
 flowchart LR
     BP["16S LFP Battery Pack\n(EVE LF100LA 100Ah)"] -->|Kelvin Sensing / NTC| CMU["Cell Monitoring Unit (CMU)\nTI BQ76952 AFE"]
     BP -->|Hall & Shunt| PMU["Power Management Unit (PMU)\nPack Voltage / Current"]
-    CMU -->|I2C / SPI / ALERT| BMU["Battery Management Unit (BMU)\nESP32-S3 / FreeRTOS"]
+    CMU -->|I2C / SPI / ALERT| BMU["Battery Management Unit (BMU)\nHistorical ESP32-S3 concept / current STM32G474VET3 firmware"]
     PMU -->|ADC / SPI| BMU
     BMU -->|Gate Drive Signals| BDU["Battery Disconnect Unit (BDU)\nMain+, Main-, Precharge"]
     BDU -->|HV Interlock| LOAD["External Inverter / Load / Charger\nC_load = 2000 uF"]
@@ -317,6 +324,6 @@ To assist the examination committee in evaluating the engineering depth of the p
 
 ### Engineering Sign-off & System Verification
 - **AFE IC**: Texas Instruments BQ76952 (16S, high-accuracy $\pm 1\text{ mV}$, autonomous HW protection).
-- **Processing Core**: Espressif ESP32-S3 (Dual-core Xtensa 240 MHz, isolated CAN ISO1042).
+- **Processing Core:** STM32G474VET3 PlatformIO firmware implementation exists; historical ESP32-S3/ISO1042 prose describes an earlier concept. Firmware target hardware and CAN isolation remain unvalidated.
 - **Cell Chemistry**: 16S1P LiFePO4 EVE LF100LA ($51.2\text{ V}$, $100\text{ Ah}$, $5.12\text{ kWh}$).
 - **Platform Status**: **Ready for Academic and Industrial Major Engineering Examination.**

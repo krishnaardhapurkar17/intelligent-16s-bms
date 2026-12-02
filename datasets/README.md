@@ -1,5 +1,7 @@
 # Local battery datasets
 
+**Reconciled:** 2 December 2026.
+
 Place the downloaded public datasets in this directory using the current
 folder names. Raw dataset contents are intentionally ignored by Git because
 the extracted files total over 100 GiB. Keep the dataset license, citation,

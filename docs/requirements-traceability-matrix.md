@@ -51,13 +51,15 @@ explicitly outside this revision; related tracker entries are Deferred, not
 complete or active work. See ADR-010 through ADR-012 in
 `docs/decision-log.md`.
 
-The current acceptance run used `.venv\Scripts\python.exe
-tests\regression\run_regression.py`: 58/58 regression stages passed, with
-37/37 artifact-producing stages, all 112 expected files, 9/9 generated-report
-checks, and 33/33 requirement-evidence mappings. `tests/unit` currently
-collects 113 tests. These criteria establish software/evidence reproducibility
-only; they do not set SOC/SOH/RUL accuracy, diagnostic performance, or hardware
-safety acceptance limits.
+The 24 November archived `.venv\Scripts\python.exe
+tests\regression\run_regression.py` report is not fully passing: 57/58 stages
+pass and 1/58 fails generated-report validation. It records 37/37
+artifact-producing stages and all 112 expected files checked, but it should
+not be described as a 58/58 run. The separate traceability/report checks report
+33/33 requirement-evidence mappings. The current unit suite reports 114 passed
+tests. These criteria establish software/evidence reproducibility only; they
+do not set SOC/SOH/RUL accuracy, diagnostic performance, or hardware safety
+acceptance limits.
 REQ-002 (physical pack operating envelope), REQ-004 (numerical performance
 acceptance), and VER-003 (final hardware/performance acceptance) remain
 Deferred. Simulation references and regression passes do not satisfy these
@@ -113,7 +115,7 @@ implementation, verification method and evidence.
 |---|---|---|---|---|---|---|
 | SYS-NF-001 | A clean environment shall reproduce the core simulation. | Environment and dependency configuration | Fresh Python 3.13.7 virtual environment, full unit and regression suites | environment/requirements-core.txt; docs/clean-environment-verification.md; results/regression/regression_report.json | Implemented | Repeat after dependency or core simulation changes. |
 | SYS-NF-002 | Configuration and simulation procedures shall be versioned and reproducible. | Per-stage source/configuration fingerprints and seeded robustness repeatability check | SIM-012 | tests/regression/run_regression.py; tests/regression/check_reproducibility.py; results/regression/ | Partially Implemented | Externalize/version configurations and repeat checks for unregistered simulations and environments. |
-| SYS-NF-003 | Software shall use modular architecture and unit tests. | Modular software architecture, unit tests and measured branch coverage | 113 tests collected; full 58-stage regression passes; coverage report | software/; tests/; results/regression/regression_summary.txt; results/metrics/unit_test_coverage.json | Partially Implemented | The recorded coverage report is a prior measurement (79.91% line / 69.93% branch; protection BDU 65.03%, thermal 65%, supervisory controller 89.26%, passive balancing 96.59%, AI adapter 81.35%). Coverage targets are not an acceptance criterion for this portfolio revision. |
+| SYS-NF-003 | Software shall use modular architecture and unit tests. | Modular software architecture, unit tests and measured branch coverage | 114 tests pass in the 2 December 2026 unit run; the archived 24 November regression report has 57 PASS / 1 FAIL out of 58 stages; coverage report | software/; tests/; results/regression/regression_report.json; results/metrics/unit_test_coverage.json | Partially Implemented | The recorded coverage report is a prior measurement (79.91% line / 69.93% branch; protection BDU 65.03%, thermal 65%, supervisory controller 89.26%, passive balancing 96.59%, AI adapter 81.35%). Coverage targets are not an acceptance criterion for this portfolio revision. |
 | SYS-NF-004 | Reports shall state assumptions and limitations. | Assumptions and limitations in technical docs and every machine-readable metrics report | Automated report-content validation | docs/; results/metrics/; tests/regression/validate_reports.py | Implemented | Preserve report-content assertions as new outputs are added. |
 | SYS-NF-005 | No physical validation or compliance claim shall be made without supporting evidence. | Verification governance | Documentation review | docs/ | Implemented | Maintain this restriction in all project reports and presentations. |
 | SYS-NF-006 | Automotive feature abstractions shall have documented boundaries and source assumptions. | System architecture, interface boundaries and assumptions register | Design review | docs/assumptions-register.md; docs/software-interface-boundaries.md; docs/decision-log.md | Implemented | Revisit the register whenever model inputs, parameter sources or feature boundaries change. |

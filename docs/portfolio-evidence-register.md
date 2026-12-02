@@ -6,7 +6,13 @@ and work that remains unverified. The project is simulation-first with a draft
 control-board schematic; it is not a fabricated, safety-certified, or
 vehicle-qualified BMS.
 
-Status reviewed: 21 November 2026.
+Status reviewed: 21 November 2026; reconciled 2 December 2026.
+
+Current repository additions: initial STM32G474VET3 firmware source and host
+state-machine test; routed 10-layer BMS16S-A1 KiCad board and manufacturing
+outputs. These are bounded implementation/design evidence, not fabricated or
+target-validated hardware. The unit suite currently reports 114 passed tests;
+the archived regression report remains 57 PASS / 1 FAIL out of 58 stages.
 
 ## Final portfolio scope disposition
 

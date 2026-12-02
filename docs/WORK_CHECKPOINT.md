@@ -1,5 +1,21 @@
 # Project progress checkpoint — intelligent 16S BMS
 
+## Current repository reconciliation — 2 December 2026
+
+- The latest commit adds initial BMS16S-A1 STM32G474VET3 firmware source and
+  its host state-machine regression test.
+- The firmware host test passes from the repository as a warning-clean C++17
+  build. PlatformIO itself was unavailable in the verification shell, so no
+  fresh board binary or target-device test is claimed.
+- The BMS16S-A1 KiCad project contains a generated 10-layer PCB, Gerber/drill
+  outputs, and a saved DRC report. These remain unmanufactured and unvalidated.
+- `python -m pytest tests/unit -q` currently reports **114 passed**.
+- The archived `results/regression/regression_report.json` remains a
+  24 November report and records 57 PASS / 1 FAIL out of 58 stages; it must
+  not be described as a fully passing 58/58 run. One failure is generated-report
+  validation for missing explicit limitations in `lfp_soc_cv_metrics.json`.
+  This reconciliation supersedes earlier 58/58 and 113-test checkpoint claims.
+
 ## Current scope/status update — 21 November 2026
 
 The current portfolio boundary is software-model evidence plus an unvalidated

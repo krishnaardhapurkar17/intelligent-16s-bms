@@ -509,7 +509,10 @@ The dated `docs/WORK_CHECKPOINT.md` also records a later-scope software evidence
 
 ### 13.3 Historical unit-test and coverage evidence
 
-The work checkpoint records 113 unit tests collected at the 21 November scope checkpoint. Earlier test/coverage results in the checkpoint and `results/metrics/unit_test_coverage.json` are historical snapshots; they should not be presented as a fresh test run on this archive. Re-run the unit suite to establish the current result in the environment being used.
+The work checkpoint's 113-test count was a 21 November snapshot. A fresh
+2 December 2026 run of `python -m pytest tests/unit -q` reports 114 passed.
+Earlier test/coverage results in the checkpoint and
+`results/metrics/unit_test_coverage.json` remain historical snapshots.
 
 ### 13.4 Hardware verification status
 

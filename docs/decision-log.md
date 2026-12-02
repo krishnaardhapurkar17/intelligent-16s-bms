@@ -168,9 +168,10 @@ hardware approval.
 Evidence: `models/battery-parameters/eve_lf100la_vA.json`,
 `models/battery-parameters/lf100la_ecm_assumptions.json`,
 `docs/requirements-traceability-matrix.md`, and
-`results/regression/regression_summary.txt`. The 21 November run passed 58/58
-regression stages, 37/37 artifact-producing stages, all 112 expected files,
-9/9 generated-report checks, and 33/33 traceability mappings.
+`results/regression/regression_report.json`. The archived 24 November report
+records 57 PASS / 1 FAIL out of 58 stages; 37/37 artifact-producing stages
+pass and all 112 expected files are checked. The unit suite currently reports
+114 passed tests.
 
 ## ADR-011: Close Hardware and Physical-Safety Work from Current Scope
 

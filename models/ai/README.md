@@ -1,5 +1,8 @@
 # Supplied battery AI model integration
 
+**Reconciled:** 2 December 2026. The AI model scope has not changed; all
+SOH/RUL estimates remain research-only and LFP SOC AI remains disabled.
+
 This directory contains runtime-ready assets derived from the user's `AI models/`
 folder. The MATLAB SOH and RUL ensembles were exported with
 `tools/export_matlab_ensembles.m`; their Python tree walker reproduces MATLAB

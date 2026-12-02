@@ -1,5 +1,10 @@
 # Software interface and abstraction boundaries
 
+**Reconciliation:** 2 December 2026. STM32 firmware now has an initial
+source-level implementation and host test, but the interface remains
+transport-independent software evidence; it does not validate firmware
+drivers, CAN, board sensors, actuators, or hardware timing.
+
 These contracts support simulation and future integration design. They do not
 claim a validated vehicle protocol, hardware protection, or production security.
 

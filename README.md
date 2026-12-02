@@ -1,5 +1,13 @@
 # Intelligent 16S Battery Management System
 
+**Current repository state:** 2 December 2026
+
+The project now includes a 10-layer KiCad PCB design, generated
+manufacturing files, and an initial PlatformIO firmware skeleton for the
+STM32G474VET3. The firmware is host-tested but not installed or validated on
+hardware. The unit suite currently reports 114 passing tests. Generated
+outputs and all hardware claims remain subject to the safety boundaries below.
+
 A systems-engineering project for a 16-series-cell (16S) battery management
 system (BMS). It combines lithium-iron-phosphate (LFP) pack simulation,
 protection and diagnostics software, research estimators, and a 10-layer KiCad

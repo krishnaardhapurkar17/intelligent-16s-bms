@@ -1,5 +1,9 @@
 # BDU state machines
 
+**Reconciliation:** 2 December 2026. This describes software state
+abstractions. Initial STM32 firmware also includes a host-testable state
+machine, but neither contactor hardware nor the target MCU has been validated.
+
 The project has two related software state abstractions. They are intentionally
 kept separate: the protection BDU controls modeled contactor outputs, while the
 operating-mode controller resolves DRIVE/CHARGE/PARK requests and emergency
