@@ -1,14 +1,16 @@
 # Supplied battery AI model integration
 
 The product identity used in the repository is **VOLTEX BMS** (*AI-driven
-battery management for electric mobility*). Its three primary LFP estimators
-are described separately below. All emit research-only estimates; none is
-validated for protection or vehicle control.
+battery management for electric mobility*). Its three primary LFP inference
+models are described separately below. Their inference is implemented; the
+available evaluation remains research-stage and none is validated for
+protection or vehicle control.
 
 **Reconciled:** 3 December 2026. LFP SOC AI inference is implemented and
-enabled in `BatteryAIEstimators`; it is still an optional, research-only
-estimate and is not the default SOC baseline or part of primary protection.
-All model estimates remain warning-quality and `RESEARCH_ONLY`.
+enabled in `BatteryAIEstimators`; it is an optional API path, not the default
+SOC baseline or part of primary protection. Outputs retain warning-quality
+and `RESEARCH_ONLY` status because model validation is not sufficient for
+safety-critical use; this status does not mean inference is disabled.
 
 This directory contains runtime-ready assets derived from the user's `AI models/`
 folder. The MATLAB SOH and RUL ensembles were exported with
@@ -72,8 +74,9 @@ that Python/MATLAB numerical parity can be tested after re-exporting.
 multi-scale temporal CNN, stacked bidirectional GRU, and multi-head temporal
 attention. TensorFlow is an optional dependency from
 `environment/requirements-ai.txt`. The model artifact and inference code are
-present; the unit test is skipped when TensorFlow is not installed. This path
-is enabled for research inference, not for safety-control use.
+present; the unit test is skipped when TensorFlow is not installed. This
+inference path is enabled, but its evaluation remains research-stage and does
+not qualify it for safety-control use.
 
 The recorded evaluation holds out 11 whole cycles (13,186 overlapping
 sequence windows) from the Universidad de Sevilla 32700 LFP dataset. It
@@ -149,8 +152,8 @@ pulse sample against its preceding sample; it is not separate `Re`/`Rct`
 measurement. Both models emit research-only, warning-quality estimates.
 
 The supplied SOC CNN-LSTM remains NMC-only. The LFP TensorFlow SOC model is
-available as research inference, but current evidence does not establish
-cell-held-out, temperature-generalized, or independent multi-cell performance.
+enabled for inference, but current evidence does not establish cell-held-out,
+temperature-generalized, or independent multi-cell performance.
 The Seville tree ensemble has target/feature overlap described above. Keep
 coulomb-counting/OCV fusion as the LFP software SOC baseline and keep every AI
 estimate outside protection and actuation.

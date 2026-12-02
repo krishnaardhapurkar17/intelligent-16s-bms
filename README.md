@@ -13,9 +13,10 @@ software; not validated for battery or vehicle deployment.
 
 VOLTEX BMS brings together pack simulation, SOC/SOH/RUL estimation,
 diagnostics and protection logic, STM32G474VET3 firmware source, and a 10-layer
-KiCad board design. AI estimates are research-only and are not part of primary
-protection. The software models and board files are engineering evidence, not
-a finished, certified, or field-deployed BMS.
+KiCad board design. AI inference is implemented; its evaluation and validation
+remain at the research stage, and estimates are not part of primary protection.
+The software models and board files are engineering evidence, not a finished,
+certified, or field-deployed BMS.
 
 The current PCB is a design study; the firmware is not validated on target
 hardware. Do not connect a battery or vehicle to this design.
@@ -36,8 +37,8 @@ flowchart LR
         CELL --> PLANT --> SENSE
     end
     subgraph EST["Estimation and diagnostics"]
-        SOC["SOC: coulomb count + OCV<br/>LFP AI research inference available"]
-        HEALTH["SOH / RUL<br/>research models"]
+        SOC["SOC: coulomb count + OCV<br/>LFP AI inference enabled"]
+        HEALTH["SOH / RUL<br/>AI inference available"]
         DIAG["Sensor, voltage,<br/>thermal diagnostics"]
         SENSE --> SOC
         SENSE --> HEALTH
@@ -85,10 +86,11 @@ has been fabricated, assembled, or electrically validated.
 
 ## AI models and evaluation evidence
 
-The three primary LFP research models estimate SOC, SOH, and RUL. LFP SOC
-inference is **implemented and enabled in the software API**; it remains an
-optional path, not the default coulomb-counting/OCV baseline and not part of
-primary protection.
+The three primary LFP AI models estimate SOC, SOH, and RUL, with inference
+implemented in the software. LFP SOC inference is **enabled in the software
+API**; it remains optional, not the default coulomb-counting/OCV baseline and
+not part of primary protection. Their recorded evaluations are research-stage
+evidence, not independent product validation.
 
 The Python adapter exposes the LFP TensorFlow model. The dashboard's current
 LFP SOC endpoint uses the separate Seville RF/GBT model described below; it
@@ -100,10 +102,12 @@ does not serve the TensorFlow model.
 | **SOH** | Portable randomized regression forest; UConn 64-cell LFP/graphite reference-performance tests | Cumulative cycles, mean pulse resistance, and pulse SOC count | Whole-cell development holdout: MAE **2.66 SOH points**, RMSE **3.34**, R² **0.647**; separate held-out protocol-group evaluation: MAE **2.50**, RMSE **3.09** | Estimated SOH in percent, clipped to **[0, 110]%** |
 | **RUL** | Portable randomized regression forest; same UConn LFP/graphite dataset | Cumulative cycles, SOH, and past-only SOH fade rate per 1,000 cycles | 11-group leave-one-protocol-group-out CV: MAE **650 cycles**, RMSE **943**, maximum error about **4,608** | Estimated remaining cycles to 80% SOH, clipped to **[0, 10,000] cycles** |
 
-These are research evaluations, not independent product validation. The SOC
-holdout is by cycle, not cell; the SOH/RUL results come from one dataset used
-during model development. The optional TensorFlow SOC path is exposed by the
-Python adapter; the dashboard instead uses the separate Seville RF/GBT model.
+The inference paths are implemented and usable with their documented inputs
+and dependencies. Their recorded evaluations are research-stage evidence, not
+independent product validation. The SOC holdout is by cycle, not cell; the
+SOH/RUL results come from one dataset used during model development. The
+optional TensorFlow SOC path is exposed by the Python adapter; the dashboard
+instead uses the separate Seville RF/GBT model.
 That model's stored metrics (MAE 0.0071, RMSE 0.332, maximum error 73.139 SOC
 points) have target/feature overlap because cumulative removed capacity helps
 define both target and input; do not interpret its low average error as
@@ -111,11 +115,12 @@ independent accuracy. The repository also contains NMC/NMC-LCO model paths;
 their chemistry domains and evidence are distinct and do not establish LFP
 performance.
 
-All AI estimates are marked `RESEARCH_ONLY` and warning-quality. They must not
-command balancing, contactors, charging, or primary protection. Metrics,
-feature contracts, source-data limits, and reproduction instructions are in
-[`models/ai/README.md`](models/ai/README.md). These results do not establish
-production accuracy or deployment readiness.
+The API marks AI estimates `RESEARCH_ONLY` and warning-quality to reflect the
+current validation evidence; this status does not mean inference is disabled.
+Estimates must not command balancing, contactors, charging, or primary
+protection. Metrics, feature contracts, source-data limits, and reproduction
+instructions are in [`models/ai/README.md`](models/ai/README.md). These results
+do not establish production accuracy or deployment readiness.
 
 ## Development and commercialization roadmap
 
@@ -322,13 +327,16 @@ python -m pip install -r environment/requirements-ai.txt
 
 LFP SOC AI inference is implemented and enabled through
 `BatteryAIEstimators.predict_soc_window(..., chemistry="LFP")`. Install the
-optional TensorFlow dependency to run it. This is a research path, not a
-validated production feature; the default LFP SOC baseline remains coulomb
+optional TensorFlow dependency to execute the model. The API path is enabled;
+the model's evaluation evidence is research-stage and it is not validated for
+production or safety use. The default LFP SOC baseline remains coulomb
 counting/OCV fusion.
 
-The supplied NMC/NMC-LCO and LFP SOH/RUL models are also research tools and are
-not suitable for safety decisions. The evaluation records and limitations for
-each chemistry/model family are summarized above and detailed in the AI guide.
+The NMC/NMC-LCO and LFP SOH/RUL inference models are also implemented, with
+chemistry-specific inputs and evaluation evidence. Their validation remains
+research-stage; do not use their outputs for safety decisions. The evaluation
+records and limitations for each chemistry/model family are summarized above
+and detailed in the AI guide.
 
 See [models/ai/README.md](models/ai/README.md) for model inputs, data sources,
 validation results, and limits.
