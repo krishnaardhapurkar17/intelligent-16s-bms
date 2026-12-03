@@ -2,5 +2,6 @@ numpy>=2.0,<3
 scipy>=1.13,<2
 pandas>=2.2,<4
 matplotlib>=3.9,<4
+scikit-learn>=1.6,<2
 pybamm==26.10.1.1
 pytest>=8,<10
