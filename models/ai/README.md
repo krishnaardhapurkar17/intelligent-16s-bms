@@ -163,6 +163,27 @@ The Seville tree ensemble has target/feature overlap described above. Keep
 coulomb-counting/OCV fusion as the LFP software SOC baseline and keep every AI
 estimate outside protection and actuation.
 
+## STM32G474 firmware inference
+
+The STM32G474 firmware includes compact inference for the three LFP outputs:
+the 400-tree Seville SOC GBT, and the UConn LFP SOH and RUL forests. Firmware
+tables are generated from the JSON exports by
+`py tools/export_stm32_ai_models.py`; `--check` verifies that the committed
+header matches its sources. The runtime uses packed 8-byte tree nodes and
+requires caller-supplied feature values. Its regression checks run on the host
+with the command in `hardware/firmware/README.md`.
+
+The SOC firmware path deliberately uses the GBT alone, not the Python
+RF+GBT blend. The 300-tree SOC RF needs about 1.65 MB even with the firmware's
+8-byte node representation, exceeding the target's 512 KB flash; the existing
+TensorFlow SOC network is also too large.
+Consequently, firmware GBT predictions are a distinct model path and should
+not be described as parity with the Python/dashboard SOC ensemble. All
+firmware outputs remain research-only and are not inputs to protection or
+actuation. Sensor drivers and acquisition of the required RPT features are not
+yet integrated, so actual board inference still requires those inputs to be
+connected and validated.
+
 To reproduce preprocessing and training from the project root, run
 `python tools/prepare_lfp_dataset.py --all` and then
 `python tools/train_lfp_tree_models.py`. The preprocessing scan reads the
