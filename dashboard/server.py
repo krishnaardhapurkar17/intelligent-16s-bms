@@ -28,7 +28,6 @@ import sys
 import json
 import math
 import os
-import pickle
 import logging
 import threading
 import tempfile
@@ -50,6 +49,10 @@ PORT = 8050
 DASHBOARD_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = DASHBOARD_DIR.parent
 MODEL_DIR = PROJECT_ROOT / "models" / "ai"
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from software.estimation.portable_gradient_boosting import PortableGradientBoosting
+
 CHECKPOINT_FILE = DASHBOARD_DIR / "data" / "battery_checkpoint.json"
 CHECKPOINT_MAX_BYTES = 1024 * 1024
 CHECKPOINT_LOCK = threading.Lock()
@@ -180,7 +183,7 @@ MODEL_CONFIG = {
     "SOC-LFP-SEVILLE-ENSEMBLE": {
         "kind": "lfp_soc_ensemble",
         "rf_file": "lfp_soc_rf_model.json",
-        "gbt_file": "lfp_soc_gbt_model.pkl",
+        "gbt_file": "lfp_soc_gbt_model.json",
         "metadata_file": "lfp_soc_metadata.json",
         "target": "soc",
         "unit": "fraction",
@@ -445,31 +448,8 @@ class LfpSOCEnsemble:
             self.rf_path
         )
 
-        # The supplied GBT asset is a trusted project pickle
-        # containing a dictionary with model/features/chemistry.
-        with self.gbt_path.open("rb") as file:
-            gbt_bundle = pickle.load(file)
-
-        if not isinstance(gbt_bundle, dict):
-            raise ValueError(
-                "Invalid LFP SOC GBT model package."
-            )
-
-        self.gbt_model = gbt_bundle.get("model")
-        self.gbt_features = gbt_bundle.get("features")
-        self.gbt_chemistry = gbt_bundle.get("chemistry")
-
-        if not callable(
-            getattr(self.gbt_model, "predict", None)
-        ):
-            raise ValueError(
-                "GBT asset does not expose a predict method."
-            )
-
-        if self.gbt_chemistry != "LFP":
-            raise ValueError(
-                "GBT model chemistry is not LFP."
-            )
+        self.gbt_model = PortableGradientBoosting(self.gbt_path)
+        self.gbt_features = self.gbt_model.features
 
         self.features = self.metadata.get("features", [])
 
@@ -551,14 +531,7 @@ class LfpSOCEnsemble:
         rf_prediction = self.rf_model.predict(inputs)
 
         # Gradient Boosting prediction.
-        gbt_output = self.gbt_model.predict([values])
-
-        if len(gbt_output) != 1:
-            raise ValueError(
-                "GBT model returned an invalid prediction count."
-            )
-
-        gbt_prediction = float(gbt_output[0])
+        gbt_prediction = self.gbt_model.predict(values)
 
         if not math.isfinite(gbt_prediction):
             raise ValueError(

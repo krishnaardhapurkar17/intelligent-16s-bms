@@ -34,12 +34,13 @@ Usage (streaming BMS — feeds one sample at a time):
 from __future__ import annotations
 
 import json
-import pickle
 from collections import deque
 from pathlib import Path
 from typing import Deque
 
 import numpy as np
+
+from software.estimation.portable_gradient_boosting import PortableGradientBoosting
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = PROJECT_ROOT / "models" / "ai"
@@ -113,7 +114,7 @@ class LFPSocEstimator:
         if self._rf is not None:
             return
         rf_path  = self._dir / "lfp_soc_rf_model.json"
-        gbt_path = self._dir / "lfp_soc_gbt_model.pkl"
+        gbt_path = self._dir / "lfp_soc_gbt_model.json"
         meta_path = self._dir / "lfp_soc_metadata.json"
         if not rf_path.exists() or not gbt_path.exists():
             raise FileNotFoundError(
@@ -121,9 +122,7 @@ class LFPSocEstimator:
                 "Run 'python \"AI models/train_soc_lfp.py\"' to train the model first."
             )
         self._rf = _PortableRFForSOC(rf_path)
-        with open(gbt_path, "rb") as f:
-            pkg = pickle.load(f)
-        self._gbt = pkg["model"]
+        self._gbt = PortableGradientBoosting(gbt_path)
         with open(meta_path, encoding="utf-8") as f:
             self._metadata = json.load(f)
 
@@ -159,7 +158,7 @@ class LFPSocEstimator:
         if not np.isfinite(x).all():
             raise ValueError("All SOC input features must be finite numbers.")
         rf_pred  = self._rf.predict(x)
-        gbt_pred = float(np.clip(self._gbt.predict(x.reshape(1, -1))[0], 0.0, 1.0))
+        gbt_pred = float(np.clip(self._gbt.predict(x), 0.0, 1.0))
         return float(np.clip(ENSEMBLE_W_RF * rf_pred + ENSEMBLE_W_GBT * gbt_pred, 0.0, 1.0))
 
     def predict_pct(self, **kwargs) -> float:

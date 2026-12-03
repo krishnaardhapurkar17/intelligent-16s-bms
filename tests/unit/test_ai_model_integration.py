@@ -89,6 +89,11 @@ def test_dashboard_soc_inference_handles_one_based_rf_child_indices():
     reference_prediction = LFPSocEstimator().predict(**features)
 
     assert dashboard_prediction == pytest.approx(
+        0.058838778318565106,
+        rel=0,
+        abs=1e-12
+    )
+    assert dashboard_prediction == pytest.approx(
         reference_prediction,
         rel=0,
         abs=1e-12

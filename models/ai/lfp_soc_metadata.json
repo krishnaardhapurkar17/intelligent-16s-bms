@@ -17,7 +17,7 @@
     1.0
   ],
   "rf_model_file": "lfp_soc_rf_model.json",
-  "gbt_model_file": "lfp_soc_gbt_model.pkl",
+  "gbt_model_file": "lfp_soc_gbt_model.json",
   "norm_constants_file": "lfp_soc_norm_constants.json",
   "ensemble_weights": {
     "random_forest": 0.35,
